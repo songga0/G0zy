@@ -57,3 +57,5 @@ offset_top = 60.0
 offset_right = 200.0
 offset_bottom = 110.0
 script = ExtResource("1_debug")
+
+[connection signal="view_changed" from="CameraRig" to="Room" method="update_walls_for_view"]

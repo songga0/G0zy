@@ -11,6 +11,8 @@ extends Node3D
 ## 카메라가 움직이기 시작/완전히 멈출 때 알림. (나중에 RenderGovernor가 사용)
 signal motion_started
 signal motion_stopped
+## 카메라의 수평 방향(방 중심 → 카메라)이 바뀔 때마다 알림. 벽 숨김에 사용한다.
+signal view_changed(view_dir: Vector3)
 
 @export var room_path: NodePath
 
@@ -127,6 +129,7 @@ func _apply() -> void:
 	var dir := Vector3(cos(pitch) * sin(_yaw), sin(pitch), cos(pitch) * cos(_yaw))
 	camera.global_position = _pivot + dir * _distance
 	camera.look_at(_pivot, Vector3.UP)
+	view_changed.emit(Vector3(sin(_yaw), 0.0, cos(_yaw)))
 
 
 func _set_moving(value: bool) -> void:

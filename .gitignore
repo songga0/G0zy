@@ -14,3 +14,7 @@
 
 # macOS
 .DS_Store
+
+# 연습용 장면 (직접 따라해 본 것, 앱에는 포함하지 않음)
+/practice/
+/_to_delete/
