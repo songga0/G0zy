@@ -1,0 +1,35 @@
+{
+  "schemaVersion": 1,
+  "items": {
+    "bed_basic": {
+      "name": "침대",
+      "size": [
+        1.1,
+        0.5,
+        2.0
+      ],
+      "layer": "furniture",
+      "color": "#F7F7F9"
+    },
+    "desk_basic": {
+      "name": "책상",
+      "size": [
+        1.2,
+        0.75,
+        0.6
+      ],
+      "layer": "furniture",
+      "color": "#2A2A2E"
+    },
+    "rug_basic": {
+      "name": "러그",
+      "size": [
+        1.6,
+        0.02,
+        1.2
+      ],
+      "layer": "floorCover",
+      "color": "#F2B6C8"
+    }
+  }
+}

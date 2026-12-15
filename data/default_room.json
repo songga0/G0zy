@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 2,
+  "ownerId": "me",
+  "items": [
+    {
+      "id": "bed-1",
+      "catalogId": "bed_basic",
+      "x": -1.15,
+      "z": -0.9,
+      "rot": 0
+    },
+    {
+      "id": "desk-1",
+      "catalogId": "desk_basic",
+      "x": 0.9,
+      "z": -1.65,
+      "rot": 0
+    },
+    {
+      "id": "rug-1",
+      "catalogId": "rug_basic",
+      "x": 0.3,
+      "z": 0.5,
+      "rot": 0
+    }
+  ]
+}

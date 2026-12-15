@@ -30,11 +30,11 @@ extends Node3D
 		_queue_rebuild()
 
 @export_group("색상")
-@export var floor_color: Color = Color(0.86, 0.69, 0.52):
+@export var floor_color: Color = Color("#D7D8DC"):
 	set(v):
 		floor_color = v
 		_queue_rebuild()
-@export var wall_color: Color = Color(0.98, 0.94, 0.88):
+@export var wall_color: Color = Color("#E9EBF0"):
 	set(v):
 		wall_color = v
 		_queue_rebuild()
