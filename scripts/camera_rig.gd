@@ -6,9 +6,13 @@ extends Node3D
 ##   zoom  : 확대 정도 (0 = 최대 축소, 1 = 최대 확대)
 ##   pivot : 바라보는 지점 (기본은 방 중심, 확대할수록 초점 쪽으로 이동)
 ##
-## 1-2단계: 한 손가락 드래그로 좌우 회전 + 관성
-## 1-4단계: 두 손가락 핀치로 확대·축소, 가리킨 곳을 중심으로 확대
-##          (Mac 테스트용: 트랙패드 핀치, 마우스 휠)
+## 2-3단계부터 입력은 InteractionController가 받고, 카메라는 명령만 수행한다.
+##   hold()           손가락이 닿음. 관성 정지
+##   release()        모든 손가락이 떨어짐. 필요하면 관성 시작
+##   orbit_by(px)     가로로 px만큼 끌었을 때의 회전
+##   set_focus_from_screen(pos)  확대 초점 정하기
+##   zoom_by_ratio(r) 손가락 간격이 r배가 됐을 때의 확대·축소
+##   zoom_step(s)     마우스 휠 한 칸 (개발용)
 
 ## 카메라가 움직이기 시작/완전히 멈출 때 알림. (나중에 RenderGovernor가 사용)
 signal motion_started
@@ -35,8 +39,6 @@ signal view_changed(view_dir: Vector3)
 @export var focus_height: float = 0.3
 ## 카메라는 벽 위로 최소 이만큼 떠 있어야 한다 (미터). 가구 속으로 들어가는 것 방지
 @export var min_height_above_walls: float = 0.3
-## 마우스 휠 한 칸당 확대 정도 (Mac 테스트용)
-@export var wheel_zoom_step: float = 0.08
 
 @export_group("회전 조작감")
 ## 화면 폭 전체를 드래그했을 때 회전하는 각도
@@ -48,21 +50,11 @@ signal view_changed(view_dir: Vector3)
 
 @onready var camera: Camera3D = $Camera3D
 
-## 지금 진행 중인 손동작
-enum Gesture {
-	NONE,    ## 손가락 없음
-	ORBIT,   ## 한 손가락 회전
-	PINCH,   ## 두 손가락 확대·축소
-	LOCKED,  ## 핀치 후 손가락이 남아 있음. 모두 뗄 때까지 아무것도 안 함
-}
-
-var _gesture := Gesture.NONE
-var _touches: Dictionary = {}   # 손가락 번호 -> 현재 화면 위치 (Vector2)
+var _held := false              # 손가락이 화면에 닿아 있는 동안 true
 
 # 회전
 var _yaw: float                 # 현재 화면에 보이는 각도 (라디안)
 var _target_yaw: float          # 따라가야 할 목표 각도
-var _orbit_index := -1
 var _velocity := 0.0            # 회전 속도 (라디안/초), 관성에 사용
 var _last_move_time := 0.0
 
@@ -72,7 +64,6 @@ var _target_zoom := 0.0
 var _default_zoom := 0.0        # 기본 시점(room_fill)에 해당하는 zoom 값
 var _dist_out := 15.0           # zoom 0일 때 거리
 var _dist_in := 3.5             # zoom 1일 때 거리
-var _pinch_distance := 0.0      # 직전 두 손가락 사이 거리 (화면 픽셀)
 
 # 바라보는 지점
 var _room_bounds := AABB()
@@ -96,6 +87,75 @@ func _ready() -> void:
 	_apply()
 	_set_moving(false)
 
+
+# ---------------------------------------------------------------- 명령 (InteractionController가 호출)
+
+## 손가락이 닿음. 관성으로 돌고 있었다면 지금 보이는 각도에서 멈춘다.
+func hold() -> void:
+	_held = true
+	_velocity = 0.0
+	_target_yaw = _yaw
+	_last_move_time = _now()
+	_set_moving(true)
+
+
+## 모든 손가락이 떨어짐. 떼기 직전까지 움직이고 있었다면 관성으로 계속 돈다.
+func release() -> void:
+	_held = false
+	if _now() - _last_move_time > 0.08:
+		_velocity = 0.0
+	_set_moving(true)
+
+
+## 가로로 pixels만큼 끌었을 때의 회전. 오른쪽으로 끌면 방이 오른쪽으로 돈다.
+func orbit_by(pixels: float) -> void:
+	var width := get_viewport().get_visible_rect().size.x
+	var delta: float = -pixels / width * deg_to_rad(degrees_per_screen_width)
+	_target_yaw += delta
+	var t := _now()
+	var dt := maxf(t - _last_move_time, 0.001)
+	_velocity = lerpf(_velocity, delta / dt, 0.5)
+	_last_move_time = t
+	_set_moving(true)
+
+
+## 손가락 간격이 ratio배가 되면 카메라 거리를 1/ratio배로.
+func zoom_by_ratio(ratio: float) -> void:
+	if ratio <= 0.0:
+		return
+	var dz := log(ratio) / (log(_dist_out) - log(_dist_in))
+	_target_zoom = clampf(_target_zoom + dz, 0.0, 1.0)
+	_set_moving(true)
+
+
+## 마우스 휠 한 칸 (양수 = 확대). 개발용
+func zoom_step(step: float) -> void:
+	_target_zoom = clampf(_target_zoom + step, 0.0, 1.0)
+	_set_moving(true)
+
+
+## 화면의 한 점이 가리키는 바닥 위 지점을 확대 초점으로 정한다.
+func set_focus_from_screen(screen_pos: Vector2) -> void:
+	var origin := camera.project_ray_origin(screen_pos)
+	var dir := camera.project_ray_normal(screen_pos)
+	if dir.y > -0.001:
+		return  # 바닥을 향하지 않는 방향 (하늘 쪽)
+	var t := (focus_height - origin.y) / dir.y
+	var p := origin + dir * t
+	# 방 바깥을 가리켰다면 방 안쪽 가장자리로 당긴다.
+	var inner := _room_bounds.grow(-0.2)
+	p.x = clampf(p.x, inner.position.x, inner.end.x)
+	p.z = clampf(p.z, inner.position.z, inner.end.z)
+	p.y = focus_height
+	_focus = p
+
+
+## 카메라가 아직 움직이는 중인지 (관성, 부드럽게 따라가는 중 포함)
+func is_moving() -> bool:
+	return _moving
+
+
+# ---------------------------------------------------------------- 내부 계산
 
 ## 방 크기로 최대 축소·기본·최대 확대 거리를 계산한다.
 func _fit_to_room() -> void:
@@ -121,141 +181,9 @@ func _on_viewport_resized() -> void:
 	_apply()
 
 
-# ---------------------------------------------------------------- 입력
-
-func _unhandled_input(event: InputEvent) -> void:
-	# 터치 이벤트가 기본. (Mac에서는 마우스 클릭·드래그가 터치로 변환되어 들어옴)
-	if event is InputEventScreenTouch:
-		_on_touch(event as InputEventScreenTouch)
-	elif event is InputEventScreenDrag:
-		_on_drag(event as InputEventScreenDrag)
-	elif event is InputEventMagnifyGesture:
-		# Mac 트랙패드 핀치 (개발용)
-		var mag := event as InputEventMagnifyGesture
-		_set_focus_from_screen(mag.position)
-		_zoom_by_ratio(mag.factor)
-	elif event is InputEventMouseButton:
-		# 마우스 휠 (개발용). iPhone에서는 발생하지 않는다.
-		var mb := event as InputEventMouseButton
-		if mb.pressed and (mb.button_index == MOUSE_BUTTON_WHEEL_UP
-				or mb.button_index == MOUSE_BUTTON_WHEEL_DOWN):
-			_set_focus_from_screen(mb.position)
-			var step: float = wheel_zoom_step
-			if mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
-				step = -wheel_zoom_step
-			_target_zoom = clampf(_target_zoom + step, 0.0, 1.0)
-			_set_moving(true)
-
-
-func _on_touch(e: InputEventScreenTouch) -> void:
-	if e.pressed:
-		_touches[e.index] = e.position
-		_set_moving(true)
-		if _gesture == Gesture.NONE and _touches.size() == 1:
-			_gesture = Gesture.ORBIT
-			_orbit_index = e.index
-			# 관성으로 돌고 있었다면 지금 보이는 각도에서 멈춘다.
-			_velocity = 0.0
-			_target_yaw = _yaw
-			_last_move_time = _now()
-		elif _touches.size() == 2 and (_gesture == Gesture.ORBIT or _gesture == Gesture.NONE):
-			_start_pinch()
-		# 세 번째 손가락 이상은 무시
-		return
-
-	_touches.erase(e.index)
-	match _gesture:
-		Gesture.ORBIT:
-			if e.index == _orbit_index:
-				_gesture = Gesture.NONE
-				_orbit_index = -1
-				# 손을 떼기 직전에 멈춰 있었다면 관성을 주지 않는다.
-				if _now() - _last_move_time > 0.08:
-					_velocity = 0.0
-		Gesture.PINCH:
-			# 한 손가락만 떼도 남은 손가락으로 회전하지 않게 잠근다.
-			_gesture = Gesture.LOCKED
-	if _touches.is_empty():
-		_gesture = Gesture.NONE
-
-
-func _on_drag(e: InputEventScreenDrag) -> void:
-	if not _touches.has(e.index):
-		return
-	_touches[e.index] = e.position
-
-	match _gesture:
-		Gesture.ORBIT:
-			if e.index != _orbit_index:
-				return
-			var width := get_viewport().get_visible_rect().size.x
-			# 오른쪽으로 끌면 방이 오른쪽으로 돌아가도록 (= 카메라는 왼쪽으로 이동)
-			var delta: float = -e.relative.x / width * deg_to_rad(degrees_per_screen_width)
-			_target_yaw += delta
-			var t := _now()
-			var dt := maxf(t - _last_move_time, 0.001)
-			_velocity = lerpf(_velocity, delta / dt, 0.5)
-			_last_move_time = t
-		Gesture.PINCH:
-			var d := _current_pinch_distance()
-			if _pinch_distance > 1.0 and d > 1.0:
-				_zoom_by_ratio(d / _pinch_distance)
-			_pinch_distance = d
-
-
-func _start_pinch() -> void:
-	_gesture = Gesture.PINCH
-	_orbit_index = -1
-	_velocity = 0.0
-	_target_yaw = _yaw
-	_pinch_distance = _current_pinch_distance()
-	var pts := _touches.values()
-	var a: Vector2 = pts[0]
-	var b: Vector2 = pts[1]
-	# 두 손가락 사이 지점을 확대 초점으로 (핀치 시작할 때 한 번만 정한다)
-	_set_focus_from_screen((a + b) / 2.0)
-
-
-func _current_pinch_distance() -> float:
-	var pts := _touches.values()
-	if pts.size() < 2:
-		return 0.0
-	var a: Vector2 = pts[0]
-	var b: Vector2 = pts[1]
-	return a.distance_to(b)
-
-
-## 손가락 간격이 ratio배가 되면 카메라 거리를 1/ratio배로.
-## 손가락 아래의 방이 손가락을 따라 커지고 작아지는 느낌이 된다.
-func _zoom_by_ratio(ratio: float) -> void:
-	if ratio <= 0.0:
-		return
-	var dz := log(ratio) / (log(_dist_out) - log(_dist_in))
-	_target_zoom = clampf(_target_zoom + dz, 0.0, 1.0)
-	_set_moving(true)
-
-
-## 화면의 한 점이 가리키는 바닥 위 지점을 확대 초점으로 정한다.
-func _set_focus_from_screen(screen_pos: Vector2) -> void:
-	var origin := camera.project_ray_origin(screen_pos)
-	var dir := camera.project_ray_normal(screen_pos)
-	if dir.y > -0.001:
-		return  # 바닥을 향하지 않는 방향 (하늘 쪽)
-	var t := (focus_height - origin.y) / dir.y
-	var p := origin + dir * t
-	# 방 바깥을 가리켰다면 방 안쪽 가장자리로 당긴다.
-	var inner := _room_bounds.grow(-0.2)
-	p.x = clampf(p.x, inner.position.x, inner.end.x)
-	p.z = clampf(p.z, inner.position.z, inner.end.z)
-	p.y = focus_height
-	_focus = p
-
-
-# ---------------------------------------------------------------- 매 프레임
-
 func _process(delta: float) -> void:
 	# 관성: 손을 뗀 뒤 남은 속도로 계속 돌면서 점점 감속
-	if _gesture != Gesture.ORBIT and _velocity != 0.0:
+	if not _held and _velocity != 0.0:
 		_target_yaw += _velocity * delta
 		_velocity *= exp(-inertia_damping * delta)
 		if absf(_velocity) < 0.02:
@@ -273,7 +201,7 @@ func _process(delta: float) -> void:
 	var settled := absf(_target_yaw - _yaw) < 0.0005 \
 		and absf(_target_zoom - _zoom) < 0.0005 \
 		and _pivot.distance_to(pivot_goal) < 0.001
-	if _touches.is_empty() and _velocity == 0.0 and settled:
+	if not _held and _velocity == 0.0 and settled:
 		_yaw = _target_yaw
 		_zoom = _target_zoom
 		_pivot = pivot_goal
@@ -306,8 +234,6 @@ func _apply() -> void:
 
 	view_changed.emit(Vector3(sin(_yaw), 0.0, cos(_yaw)))
 
-
-# ---------------------------------------------------------------- 도우미
 
 ## zoom 값(0~1)을 거리로. 로그 비율로 보간해서 어느 확대 상태에서든 같은 핀치가 비슷하게 느껴진다.
 func _zoom_to_distance(z: float) -> float:

@@ -5,7 +5,8 @@
 [ext_resource type="Script" path="res://scripts/camera_rig.gd" id="3_rig"]
 [ext_resource type="Script" path="res://scripts/furniture_root.gd" id="4_furn"]
 [ext_resource type="Script" path="res://scripts/picker.gd" id="5_picker"]
-[ext_resource type="Script" path="res://scripts/pick_tester.gd" id="6_ptest"]
+[ext_resource type="Script" path="res://scripts/feedback_label.gd" id="6_feedback"]
+[ext_resource type="Script" path="res://scripts/interaction_controller.gd" id="7_ictl"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -50,25 +51,32 @@ script = ExtResource("5_picker")
 camera_path = NodePath("../../CameraRig/Camera3D")
 furniture_root_path = NodePath("../../FurnitureRoot")
 
+[node name="InteractionController" type="Node" parent="Systems" unique_id=1923650118]
+script = ExtResource("7_ictl")
+camera_rig_path = NodePath("../../CameraRig")
+picker_path = NodePath("../Picker")
+
 [node name="UI" type="CanvasLayer" parent="." unique_id=1753951034]
 
 [node name="DebugLabel" type="Label" parent="UI" unique_id=520926213]
 offset_left = 12.0
 offset_top = 60.0
-offset_right = 200.0
-offset_bottom = 110.0
+offset_right = 300.0
+offset_bottom = 130.0
+theme_override_colors/font_color = Color(0.16, 0.16, 0.18, 1)
 script = ExtResource("1_debug")
+controller_path = NodePath("../../Systems/InteractionController")
 
-[node name="PickLabel" type="Label" parent="UI" unique_id=1197346552]
+[node name="FeedbackLabel" type="Label" parent="UI" unique_id=1197346552]
 anchors_preset = 10
 anchor_right = 1.0
-offset_top = 110.0
-offset_bottom = 140.0
+offset_top = 140.0
+offset_bottom = 170.0
 grow_horizontal = 2
 theme_override_colors/font_color = Color(0.16, 0.16, 0.18, 1)
 theme_override_font_sizes/font_size = 20
 horizontal_alignment = 1
-script = ExtResource("6_ptest")
-picker_path = NodePath("../../Systems/Picker")
+script = ExtResource("6_feedback")
+controller_path = NodePath("../../Systems/InteractionController")
 
 [connection signal="view_changed" from="CameraRig" to="Room" method="update_walls_for_view"]
