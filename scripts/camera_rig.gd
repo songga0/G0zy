@@ -10,7 +10,8 @@ extends Node3D
 ##   hold()           손가락이 닿음. 관성 정지
 ##   release()        모든 손가락이 떨어짐. 필요하면 관성 시작
 ##   orbit_by(px)     가로로 px만큼 끌었을 때의 회전
-##   set_focus_from_screen(pos)  확대 초점 정하기
+##   set_focus_from_screen(pos)  화면의 한 점으로 확대 초점 정하기
+##   set_focus_world(p)          방 안의 한 지점으로 확대 초점 정하기
 ##   zoom_by_ratio(r) 손가락 간격이 r배가 됐을 때의 확대·축소
 ##   zoom_step(s)     마우스 휠 한 칸 (개발용)
 
@@ -141,13 +142,17 @@ func set_focus_from_screen(screen_pos: Vector2) -> void:
 	if dir.y > -0.001:
 		return  # 바닥을 향하지 않는 방향 (하늘 쪽)
 	var t := (focus_height - origin.y) / dir.y
-	var p := origin + dir * t
-	# 방 바깥을 가리켰다면 방 안쪽 가장자리로 당긴다.
+	set_focus_world(origin + dir * t)
+
+
+## 방 안의 한 지점을 확대 초점으로 정한다. (편집 중에는 선택한 가구 중심)
+func set_focus_world(p: Vector3) -> void:
+	# 방 바깥이면 방 안쪽 가장자리로 당긴다.
 	var inner := _room_bounds.grow(-0.2)
-	p.x = clampf(p.x, inner.position.x, inner.end.x)
-	p.z = clampf(p.z, inner.position.z, inner.end.z)
-	p.y = focus_height
-	_focus = p
+	_focus = Vector3(
+		clampf(p.x, inner.position.x, inner.end.x),
+		focus_height,
+		clampf(p.z, inner.position.z, inner.end.z))
 
 
 ## 카메라가 아직 움직이는 중인지 (관성, 부드럽게 따라가는 중 포함)

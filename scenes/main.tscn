@@ -7,6 +7,7 @@
 [ext_resource type="Script" path="res://scripts/picker.gd" id="5_picker"]
 [ext_resource type="Script" path="res://scripts/feedback_label.gd" id="6_feedback"]
 [ext_resource type="Script" path="res://scripts/interaction_controller.gd" id="7_ictl"]
+[ext_resource type="Script" path="res://scripts/placement_controller.gd" id="8_place"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -51,10 +52,14 @@ script = ExtResource("5_picker")
 camera_path = NodePath("../../CameraRig/Camera3D")
 furniture_root_path = NodePath("../../FurnitureRoot")
 
+[node name="PlacementController" type="Node" parent="Systems" unique_id=1360275114]
+script = ExtResource("8_place")
+
 [node name="InteractionController" type="Node" parent="Systems" unique_id=1923650118]
 script = ExtResource("7_ictl")
 camera_rig_path = NodePath("../../CameraRig")
 picker_path = NodePath("../Picker")
+placement_path = NodePath("../PlacementController")
 
 [node name="UI" type="CanvasLayer" parent="." unique_id=1753951034]
 

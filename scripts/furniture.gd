@@ -8,6 +8,18 @@ extends Node3D
 var item: Dictionary = {}   ## 배치 정보: id, catalogId, x, z, rot
 var def: Dictionary = {}    ## 카탈로그 정의: name, size, layer, color
 
+## 선택(편집 중) 표시
+const LIFT_HEIGHT := 0.05        # 떠오르는 높이 (미터)
+const LIFT_SCALE := 1.03         # 살짝 커지는 비율
+const SELECT_COLOR := Color("#E98AA8")   # 핑크 포인트 (테두리)
+const MARKER_COLOR := Color(0.91, 0.54, 0.66, 0.35)  # 바닥 영역 표시 (반투명 핑크)
+
+var _visual: MeshInstance3D
+var _outline: MeshInstance3D
+var _marker: MeshInstance3D
+var _tween: Tween
+var _selected := false
+
 
 func setup(p_item: Dictionary, p_def: Dictionary, material: Material) -> void:
 	item = p_item
@@ -23,8 +35,75 @@ func setup(p_item: Dictionary, p_def: Dictionary, material: Material) -> void:
 	visual.material_override = material
 	visual.position.y = size.y / 2.0   # 상자 바닥이 바닥 면(높이 0)에 닿도록
 	add_child(visual)
+	_visual = visual
 
+	_build_selection_visuals(size)
 	sync_transform()
+
+
+## 선택했을 때만 보이는 테두리와 바닥 영역 표시를 미리 만들어 둔다.
+func _build_selection_visuals(size: Vector3) -> void:
+	# 테두리: 가구보다 살짝 큰 상자의 "안쪽 면"만 그리면 바깥 윤곽선처럼 보인다.
+	var outline_mesh := BoxMesh.new()
+	outline_mesh.size = size + Vector3(0.04, 0.04, 0.04)
+	var outline_mat := StandardMaterial3D.new()
+	outline_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	outline_mat.albedo_color = SELECT_COLOR
+	outline_mat.cull_mode = BaseMaterial3D.CULL_FRONT
+	_outline = MeshInstance3D.new()
+	_outline.name = "Outline"
+	_outline.mesh = outline_mesh
+	_outline.material_override = outline_mat
+	_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_outline.visible = false
+	_visual.add_child(_outline)   # 가구와 함께 떠오르도록 Visual의 자식으로
+
+	# 바닥 영역 표시: 가구가 실제로 놓이는 자리. 가구가 떠올라도 바닥에 남아 있다.
+	var marker_mesh := PlaneMesh.new()
+	marker_mesh.size = Vector2(size.x + 0.06, size.z + 0.06)
+	var marker_mat := StandardMaterial3D.new()
+	marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	marker_mat.albedo_color = MARKER_COLOR
+	_marker = MeshInstance3D.new()
+	_marker.name = "FootprintMarker"
+	_marker.mesh = marker_mesh
+	_marker.material_override = marker_mat
+	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	_marker.position.y = 0.03   # 바닥·러그보다 살짝 위 (겹쳐서 깜빡이지 않게)
+	_marker.visible = false
+	add_child(_marker)
+
+
+## 편집 중 표시 켜기/끄기: 떠오르기 + 테두리 + 바닥 영역
+func set_selected(on: bool) -> void:
+	if on == _selected:
+		return
+	_selected = on
+	_outline.visible = on
+	_marker.visible = on
+
+	if _tween != null:
+		_tween.kill()
+	_tween = create_tween().set_parallel(true)
+	if on:
+		_tween.set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)   # 톡 튀어 오르는 느낌
+	else:
+		_tween.set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	var base_y := get_size().y / 2.0
+	var lift := LIFT_HEIGHT if on else 0.0
+	var scale_to := LIFT_SCALE if on else 1.0
+	_tween.tween_property(_visual, "position:y", base_y + lift, 0.15)
+	_tween.tween_property(_visual, "scale", Vector3.ONE * scale_to, 0.15)
+
+
+func is_selected() -> bool:
+	return _selected
+
+
+## 가구 중심 위치 (바닥 기준). 확대 초점에 사용
+func get_center() -> Vector3:
+	return Vector3(position.x, get_size().y / 2.0, position.z)
 
 
 ## 배치 정보(x, z, rot)를 노드 위치·회전에 반영한다.
