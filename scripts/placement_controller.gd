@@ -1,15 +1,30 @@
 extends Node
-## 가구 선택 상태를 관리한다.
-## 3단계부터 선택한 가구의 이동·회전·삭제도 여기서 맡는다.
+## 가구 선택 상태와 선택한 가구의 이동을 관리한다.
+## (4단계에서 회전·삭제·추가도 여기서 맡는다)
 ##
 ## 터치 판단은 InteractionController가 하고, 여기서는 "무엇을 해라"만 받는다.
 
 ## 선택이 바뀜. null이면 선택 해제(편집 종료)
 signal selection_changed(furniture)
+## 가구를 옮겼음 (5단계에서 저장할 때 사용)
+signal furniture_moved(furniture)
+
+@export var picker_path: NodePath
+@export var room_path: NodePath
+
+@onready var _picker = get_node(picker_path)
+@onready var _room = get_node(room_path)
 
 ## 지금 편집 중인 가구. 없으면 null
 var selected = null
 
+# 드래그 중 정보
+var _dragging := false
+var _grab_height := 0.0              # 가구를 잡은 높이. 손가락 위치를 이 높이의 평면 위로 옮긴다.
+var _grab_offset := Vector2.ZERO     # (가구 중심 - 잡은 지점), x·z 평면
+
+
+# ---------------------------------------------------------------- 선택
 
 func select(furniture) -> void:
 	if furniture == selected:
@@ -28,3 +43,73 @@ func deselect() -> void:
 
 func is_editing() -> bool:
 	return selected != null
+
+
+# ---------------------------------------------------------------- 이동
+
+## 드래그 시작. press_pos = 손가락이 처음 닿았던 화면 위치
+## 가구의 어느 지점을 잡았는지 기억해서, 그 지점이 계속 손가락 아래에 있게 한다.
+func begin_drag(press_pos: Vector2) -> void:
+	if selected == null:
+		return
+	# 잡은 높이: 손가락이 가구 상자에 닿은 지점의 높이 (안 닿으면 가구 윗면)
+	var hit = _picker.hit_point(selected, press_pos)
+	if hit != null:
+		_grab_height = (hit as Vector3).y
+	else:
+		_grab_height = selected.get_size().y
+
+	var grab = _picker.plane_point(press_pos, _grab_height)
+	if grab == null:
+		return
+	var g := grab as Vector3
+	_grab_offset = Vector2(selected.position.x - g.x, selected.position.z - g.z)
+	_dragging = true
+
+
+## 손가락이 screen_pos로 움직였을 때 가구 위치 갱신
+func update_drag(screen_pos: Vector2) -> void:
+	if not _dragging or selected == null:
+		return
+	var point = _picker.plane_point(screen_pos, _grab_height)
+	if point == null:
+		return   # 광선이 평면과 만나지 않으면(하늘 쪽) 이전 위치 유지
+	var p := point as Vector3
+	var target := Vector2(p.x + _grab_offset.x, p.z + _grab_offset.y)
+	target = _clamp_inside_room(selected, target)
+	_set_position(selected, target)
+
+
+## 드래그 끝. 옮긴 위치는 이미 배치 데이터에 들어가 있다.
+func end_drag() -> void:
+	if not _dragging:
+		return
+	_dragging = false
+	if selected != null:
+		furniture_moved.emit(selected)
+
+
+func is_dragging() -> bool:
+	return _dragging
+
+
+# ---------------------------------------------------------------- 도우미
+
+## 가구가 방 안쪽(벽 안)을 벗어나지 않도록 중심 위치를 제한한다.
+func _clamp_inside_room(furniture, center: Vector2) -> Vector2:
+	var fp: Rect2 = furniture.get_footprint()
+	var half_w := fp.size.x / 2.0
+	var half_d := fp.size.y / 2.0
+	var room_half_w: float = _room.width / 2.0
+	var room_half_d: float = _room.depth / 2.0
+	return Vector2(
+		clampf(center.x, -room_half_w + half_w, room_half_w - half_w),
+		clampf(center.y, -room_half_d + half_d, room_half_d - half_d))
+
+
+## 배치 데이터(x, z)를 바꾸고 화면에 반영한다.
+## 가구의 item은 방 배치 데이터 안의 항목과 같은 것이라, 여기서 바꾸면 배치 데이터도 바뀐다.
+func _set_position(furniture, center: Vector2) -> void:
+	furniture.item["x"] = center.x
+	furniture.item["z"] = center.y
+	furniture.sync_transform()

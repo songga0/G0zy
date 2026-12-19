@@ -46,15 +46,40 @@ func pick(screen_pos: Vector2, prefer: Node3D = null) -> Node3D:
 	return best
 
 
+## 화면의 한 점이 가구 상자의 어디에 닿는지 (월드 좌표). 닿지 않으면 null
+## 가구를 "어느 높이에서" 잡았는지 알아낼 때 쓴다.
+func hit_point(furniture, screen_pos: Vector2):
+	var origin := _camera.project_ray_origin(screen_pos)
+	var dir := _camera.project_ray_normal(screen_pos)
+	return _box_for(furniture, 0.0).intersects_ray(origin, dir)
+
+
+## 화면의 한 점에서 쏜 광선이 높이 height인 수평면과 만나는 지점. 만나지 않으면 null
+## 가구를 끌 때 손가락 위치를 바닥(또는 잡은 높이) 위의 좌표로 바꾸는 데 쓴다.
+func plane_point(screen_pos: Vector2, height: float):
+	var origin := _camera.project_ray_origin(screen_pos)
+	var dir := _camera.project_ray_normal(screen_pos)
+	if absf(dir.y) < 0.0001:
+		return null   # 수평면과 나란한 광선
+	var t := (height - origin.y) / dir.y
+	if t <= 0.0:
+		return null   # 카메라 뒤쪽
+	return origin + dir * t
+
+
 ## 광선이 가구의 판정 상자에 닿으면 카메라로부터의 거리, 닿지 않으면 -1
 func _hit_distance(furniture, origin: Vector3, dir: Vector3, margin: float) -> float:
-	var r: Rect2 = furniture.get_footprint()
-	var size: Vector3 = furniture.get_size()
-	var height := maxf(size.y, min_pick_height) + margin
-	var box := AABB(
-		Vector3(r.position.x - margin, 0.0, r.position.y - margin),
-		Vector3(r.size.x + margin * 2.0, height, r.size.y + margin * 2.0))
-	var hit = box.intersects_ray(origin, dir)
+	var hit = _box_for(furniture, margin).intersects_ray(origin, dir)
 	if hit == null:
 		return -1.0
 	return origin.distance_to(hit)
+
+
+## 가구의 판정 상자 (바닥 사각형 × 높이, 사방으로 margin만큼 여유)
+func _box_for(furniture, margin: float) -> AABB:
+	var r: Rect2 = furniture.get_footprint()
+	var size: Vector3 = furniture.get_size()
+	var height := maxf(size.y, min_pick_height) + margin
+	return AABB(
+		Vector3(r.position.x - margin, 0.0, r.position.y - margin),
+		Vector3(r.size.x + margin * 2.0, height, r.size.y + margin * 2.0))

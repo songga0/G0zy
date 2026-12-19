@@ -48,7 +48,7 @@ enum Gesture {
 	IDLE,           ## 손가락 없음
 	PRESS_PENDING,  ## 손가락이 닿음. 짧은 터치 / 길게 누르기 / 드래그 판단 전
 	HOLDING,        ## 가구를 잡았고 아직 움직이지 않음
-	DRAGGING,       ## 가구 이동 중 (3단계에서 실제 이동). 카메라·선택 변경·추가 손가락 차단
+	DRAGGING,       ## 가구 이동 중. 카메라·선택 변경·추가 손가락 차단
 	ORBITING,       ## 한 손가락 카메라 회전
 	PINCHING,       ## 두 손가락 확대·축소
 	LOCKED,         ## 핀치 후 손가락이 남음. 모두 뗄 때까지 무시
@@ -58,7 +58,7 @@ const GESTURE_NAMES := {
 	Gesture.IDLE: "대기",
 	Gesture.PRESS_PENDING: "누르는 중",
 	Gesture.HOLDING: "가구 잡음",
-	Gesture.DRAGGING: "가구 이동 (3단계에서 구현)",
+	Gesture.DRAGGING: "가구 이동",
 	Gesture.ORBITING: "회전",
 	Gesture.PINCHING: "확대·축소",
 	Gesture.LOCKED: "잠금 (손가락 떼기 대기)",
@@ -166,7 +166,7 @@ func _on_touch_move(index: int, pos: Vector2, relative: Vector2) -> void:
 			set_process(false)
 			if _press_kind == Target.SELECTED:
 				# 편집 중인 가구는 길게 누를 필요 없이 바로 끌 수 있다.
-				_set_gesture(Gesture.DRAGGING)
+				_start_drag(pos)
 			else:
 				# 빈 공간이나 다른 가구 위에서 시작한 드래그는 카메라 회전
 				# (가구가 많아도 방을 돌릴 수 있게)
@@ -174,9 +174,10 @@ func _on_touch_move(index: int, pos: Vector2, relative: Vector2) -> void:
 				_camera.orbit_by(pos.x - _press_pos.x)  # 판단 전에 움직인 만큼도 반영
 		Gesture.HOLDING:
 			if index == _primary and pos.distance_to(_press_pos) > _slop_px():
-				_set_gesture(Gesture.DRAGGING)
+				_start_drag(pos)
 		Gesture.DRAGGING:
-			pass  # 3단계: 선택한 가구를 손가락 위치로 이동
+			if index == _primary:
+				_placement.update_drag(pos)
 		Gesture.ORBITING:
 			if index == _primary:
 				_camera.orbit_by(relative.x)
@@ -199,8 +200,12 @@ func _on_touch_up(index: int) -> void:
 				if held_for <= tap_max_seconds and not _stopped_camera:
 					_on_tap()
 				_set_gesture(Gesture.IDLE)
-		Gesture.HOLDING, Gesture.DRAGGING, Gesture.ORBITING:
+		Gesture.DRAGGING:
 			# 가구를 놓아도 편집 상태는 유지된다.
+			if index == _primary:
+				_placement.end_drag()
+				_set_gesture(Gesture.IDLE)
+		Gesture.HOLDING, Gesture.ORBITING:
 			if index == _primary:
 				_set_gesture(Gesture.IDLE)
 		Gesture.PINCHING:
@@ -270,6 +275,13 @@ func _start_pinch() -> void:
 	var b: Vector2 = pts[1]
 	# 확대 초점은 핀치 시작할 때 한 번만 정한다.
 	_set_zoom_focus((a + b) / 2.0)
+
+
+## 가구 이동 시작. 처음 누른 지점을 기준으로 잡은 위치를 기억하고 바로 손가락 위치로 옮긴다.
+func _start_drag(pos: Vector2) -> void:
+	_set_gesture(Gesture.DRAGGING)
+	_placement.begin_drag(_press_pos)
+	_placement.update_drag(pos)
 
 
 ## 확대 초점: 편집 중이면 선택한 가구, 아니면 손가락(커서)이 가리킨 곳
