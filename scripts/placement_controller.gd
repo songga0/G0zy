@@ -12,6 +12,12 @@ signal furniture_moved(furniture)
 @export var picker_path: NodePath
 @export var room_path: NodePath
 
+@export_group("배치 보조")
+## 벽에서 이 거리(미터) 안으로 들어오면 벽에 착 붙인다. 0이면 끔
+@export var wall_snap_distance: float = 0.08
+## 위치를 이 단위(미터)로 반올림한다. 0.01 = 1cm
+@export var position_step: float = 0.01
+
 @onready var _picker = get_node(picker_path)
 @onready var _room = get_node(room_path)
 
@@ -76,7 +82,9 @@ func update_drag(screen_pos: Vector2) -> void:
 		return   # 광선이 평면과 만나지 않으면(하늘 쪽) 이전 위치 유지
 	var p := point as Vector3
 	var target := Vector2(p.x + _grab_offset.x, p.z + _grab_offset.y)
-	target = _clamp_inside_room(selected, target)
+	target = _round_position(target)               # 1cm 단위로 정리
+	target = _clamp_inside_room(selected, target)  # 벽 밖으로 못 나가게
+	target = _snap_to_walls(selected, target)      # 벽 가까우면 착 붙이기
 	_set_position(selected, target)
 
 
@@ -105,6 +113,38 @@ func _clamp_inside_room(furniture, center: Vector2) -> Vector2:
 	return Vector2(
 		clampf(center.x, -room_half_w + half_w, room_half_w - half_w),
 		clampf(center.y, -room_half_d + half_d, room_half_d - half_d))
+
+
+## 위치를 position_step 단위로 반올림한다. 저장 값이 깔끔해지고 미세한 어긋남이 줄어든다.
+func _round_position(center: Vector2) -> Vector2:
+	if position_step <= 0.0:
+		return center
+	return Vector2(snappedf(center.x, position_step), snappedf(center.y, position_step))
+
+
+## 벽 자석: 가구 가장자리가 벽에서 wall_snap_distance 안이면 벽에 딱 붙인다.
+## 모서리 근처면 두 벽에 동시에 붙는다. 러그 같은 바닥 깔개는 제외 (보통 방 가운데에 두므로)
+func _snap_to_walls(furniture, center: Vector2) -> Vector2:
+	if wall_snap_distance <= 0.0 or furniture.get_layer() == "floorCover":
+		return center
+	var fp: Rect2 = furniture.get_footprint()
+	var room_half_w: float = _room.width / 2.0
+	var room_half_d: float = _room.depth / 2.0
+	# 가구 중심이 가질 수 있는 최소·최대 값 = 가구가 벽에 딱 붙은 위치
+	var min_x := -room_half_w + fp.size.x / 2.0
+	var max_x := room_half_w - fp.size.x / 2.0
+	var min_z := -room_half_d + fp.size.y / 2.0
+	var max_z := room_half_d - fp.size.y / 2.0
+
+	if center.x - min_x < wall_snap_distance:
+		center.x = min_x          # 서쪽 벽
+	elif max_x - center.x < wall_snap_distance:
+		center.x = max_x          # 동쪽 벽
+	if center.y - min_z < wall_snap_distance:
+		center.y = min_z          # 북쪽 벽
+	elif max_z - center.y < wall_snap_distance:
+		center.y = max_z          # 남쪽 벽
+	return center
 
 
 ## 배치 데이터(x, z)를 바꾸고 화면에 반영한다.
