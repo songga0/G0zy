@@ -56,6 +56,7 @@ furniture_root_path = NodePath("../../FurnitureRoot")
 script = ExtResource("8_place")
 picker_path = NodePath("../Picker")
 room_path = NodePath("../../Room")
+furniture_root_path = NodePath("../../FurnitureRoot")
 
 [node name="InteractionController" type="Node" parent="Systems" unique_id=1923650118]
 script = ExtResource("7_ictl")

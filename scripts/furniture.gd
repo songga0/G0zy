@@ -13,12 +13,18 @@ const LIFT_HEIGHT := 0.05        # 떠오르는 높이 (미터)
 const LIFT_SCALE := 1.03         # 살짝 커지는 비율
 const SELECT_COLOR := Color("#E98AA8")   # 핑크 포인트 (테두리)
 const MARKER_COLOR := Color(0.91, 0.54, 0.66, 0.35)  # 바닥 영역 표시 (반투명 핑크)
+const INVALID_COLOR := Color("#E5484D")                  # 놓을 수 없는 위치 (빨강)
+const INVALID_MARKER_COLOR := Color(0.9, 0.28, 0.3, 0.4)
 
 var _visual: MeshInstance3D
 var _outline: MeshInstance3D
 var _marker: MeshInstance3D
 var _tween: Tween
+var _move_tween: Tween
 var _selected := false
+var _invalid := false
+var _outline_mat: StandardMaterial3D
+var _marker_mat: StandardMaterial3D
 
 
 func setup(p_item: Dictionary, p_def: Dictionary, material: Material) -> void:
@@ -54,6 +60,7 @@ func _build_selection_visuals(size: Vector3) -> void:
 	_outline.name = "Outline"
 	_outline.mesh = outline_mesh
 	_outline.material_override = outline_mat
+	_outline_mat = outline_mat
 	_outline.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_outline.visible = false
 	_visual.add_child(_outline)   # 가구와 함께 떠오르도록 Visual의 자식으로
@@ -69,6 +76,7 @@ func _build_selection_visuals(size: Vector3) -> void:
 	_marker.name = "FootprintMarker"
 	_marker.mesh = marker_mesh
 	_marker.material_override = marker_mat
+	_marker_mat = marker_mat
 	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	_marker.position.y = 0.03   # 바닥·러그보다 살짝 위 (겹쳐서 깜빡이지 않게)
 	_marker.visible = false
@@ -101,6 +109,24 @@ func is_selected() -> bool:
 	return _selected
 
 
+## 놓을 수 없는 위치(다른 가구와 겹침) 표시: 테두리와 바닥 영역을 빨간색으로
+func set_invalid(on: bool) -> void:
+	if on == _invalid:
+		return
+	_invalid = on
+	_outline_mat.albedo_color = INVALID_COLOR if on else SELECT_COLOR
+	_marker_mat.albedo_color = INVALID_MARKER_COLOR if on else MARKER_COLOR
+
+
+## 배치 데이터(x, z)의 위치로 부드럽게 이동한다. (놓을 수 없는 곳에서 손을 뗐을 때 복귀용)
+func slide_to_item_position(duration: float = 0.15) -> void:
+	var target := Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0)))
+	if _move_tween != null:
+		_move_tween.kill()
+	_move_tween = create_tween().set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_OUT)
+	_move_tween.tween_property(self, "position", target, duration)
+
+
 ## 가구 중심 위치 (바닥 기준). 확대 초점에 사용
 func get_center() -> Vector3:
 	return Vector3(position.x, get_size().y / 2.0, position.z)
@@ -125,13 +151,19 @@ func get_rot() -> int:
 ## 바닥에서 차지하는 사각형 (x, z 평면). 90도 단위 회전이라 항상 축에 정렬된다.
 ## 충돌 판정(3단계)과 가구 판정(2-2)에 사용한다.
 func get_footprint() -> Rect2:
+	return get_footprint_at(Vector2(position.x, position.z))
+
+
+## 가구 중심이 center(x, z)에 있다고 했을 때 바닥에서 차지할 사각형.
+## 옮기기 전에 "여기 놓으면 겹치나?"를 미리 확인할 때 쓴다.
+func get_footprint_at(center: Vector2) -> Rect2:
 	var s := get_size()
 	var w := s.x
 	var d := s.z
 	if get_rot() % 2 == 1:
 		w = s.z
 		d = s.x
-	return Rect2(position.x - w / 2.0, position.z - d / 2.0, w, d)
+	return Rect2(center.x - w / 2.0, center.y - d / 2.0, w, d)
 
 
 ## "furniture"(일반 가구) 또는 "floorCover"(러그처럼 다른 가구와 겹쳐도 되는 깔개)
