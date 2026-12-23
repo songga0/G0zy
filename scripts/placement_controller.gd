@@ -96,17 +96,7 @@ func update_drag(screen_pos: Vector2) -> void:
 	_set_position(selected, target)
 
 	# 겹침 확인: 겹치면 빨간색, 안 겹치면 "마지막으로 괜찮았던 위치"로 기억
-	var hit = _find_overlap(selected, target)
-	var now_invalid: bool = hit != null
-	if now_invalid != _invalid:
-		# [디버그] 겹침 상태가 바뀔 때만 출력 창에 기록
-		if now_invalid:
-			print("[겹침] %s ↔ %s  내 영역=%s  상대 영역=%s" % [
-				selected.get_display_name(), hit.get_display_name(),
-				selected.get_footprint_at(target), hit.get_footprint()])
-		else:
-			print("[겹침 해제] %s 위치=%s" % [selected.get_display_name(), target])
-	_invalid = now_invalid
+	_invalid = _overlaps_others(selected, target)
 	selected.set_invalid(_invalid)
 	if not _invalid:
 		_last_valid = target

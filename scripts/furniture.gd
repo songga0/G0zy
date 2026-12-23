@@ -12,9 +12,11 @@ var def: Dictionary = {}    ## 카탈로그 정의: name, size, layer, color
 const LIFT_HEIGHT := 0.05        # 떠오르는 높이 (미터)
 const LIFT_SCALE := 1.03         # 살짝 커지는 비율
 const SELECT_COLOR := Color("#E98AA8")   # 핑크 포인트 (테두리)
-const MARKER_COLOR := Color(0.91, 0.54, 0.66, 0.35)  # 바닥 영역 표시 (반투명 핑크)
-const INVALID_COLOR := Color("#E5484D")                  # 놓을 수 없는 위치 (빨강)
-const INVALID_MARKER_COLOR := Color(0.9, 0.28, 0.3, 0.4)
+const MARKER_COLOR := Color(0.91, 0.54, 0.66, 0.45)  # 바닥 영역 표시 (반투명 핑크)
+const MARKER_MARGIN := 0.1                               # 바닥 영역 표시가 가구보다 사방으로 큰 정도 (미터)
+const INVALID_COLOR := Color("#FF3B30")                  # 놓을 수 없는 위치 (선명한 빨강)
+const INVALID_MARKER_COLOR := Color(1.0, 0.23, 0.19, 0.5)
+const INVALID_TINT := Color(1.0, 0.2, 0.2, 0.45)         # 놓을 수 없을 때 가구 전체에 덮는 붉은 빛
 
 var _visual: MeshInstance3D
 var _outline: MeshInstance3D
@@ -25,6 +27,7 @@ var _selected := false
 var _invalid := false
 var _outline_mat: StandardMaterial3D
 var _marker_mat: StandardMaterial3D
+var _tint_mat: StandardMaterial3D
 
 
 func setup(p_item: Dictionary, p_def: Dictionary, material: Material) -> void:
@@ -67,7 +70,7 @@ func _build_selection_visuals(size: Vector3) -> void:
 
 	# 바닥 영역 표시: 가구가 실제로 놓이는 자리. 가구가 떠올라도 바닥에 남아 있다.
 	var marker_mesh := PlaneMesh.new()
-	marker_mesh.size = Vector2(size.x + 0.06, size.z + 0.06)
+	marker_mesh.size = Vector2(size.x + MARKER_MARGIN * 2.0, size.z + MARKER_MARGIN * 2.0)
 	var marker_mat := StandardMaterial3D.new()
 	marker_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	marker_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -81,6 +84,13 @@ func _build_selection_visuals(size: Vector3) -> void:
 	_marker.position.y = 0.03   # 바닥·러그보다 살짝 위 (겹쳐서 깜빡이지 않게)
 	_marker.visible = false
 	add_child(_marker)
+
+	# 놓을 수 없을 때 가구 위에 덮어 그릴 붉은 막 (같은 색 가구끼리 재질을 공유하므로,
+	# 재질 색을 바꾸지 않고 이 가구에만 덧씌운다)
+	_tint_mat = StandardMaterial3D.new()
+	_tint_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	_tint_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	_tint_mat.albedo_color = INVALID_TINT
 
 
 ## 편집 중 표시 켜기/끄기: 떠오르기 + 테두리 + 바닥 영역
@@ -116,6 +126,7 @@ func set_invalid(on: bool) -> void:
 	_invalid = on
 	_outline_mat.albedo_color = INVALID_COLOR if on else SELECT_COLOR
 	_marker_mat.albedo_color = INVALID_MARKER_COLOR if on else MARKER_COLOR
+	_visual.material_overlay = _tint_mat if on else null
 
 
 ## 배치 데이터(x, z)의 위치로 부드럽게 이동한다. (놓을 수 없는 곳에서 손을 뗐을 때 복귀용)
