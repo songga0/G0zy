@@ -8,6 +8,9 @@ extends Node
 signal selection_changed(furniture)
 ## 가구를 옮겼음 (5단계에서 저장할 때 사용)
 signal furniture_moved(furniture)
+## 가구 끌기 시작/끝 (편집 바를 흐리게 할 때 사용)
+signal drag_started
+signal drag_ended
 
 @export var picker_path: NodePath
 @export var room_path: NodePath
@@ -79,6 +82,7 @@ func begin_drag(press_pos: Vector2) -> void:
 	_last_valid = Vector2(selected.position.x, selected.position.z)
 	_invalid = false
 	_dragging = true
+	drag_started.emit()
 
 
 ## 손가락이 screen_pos로 움직였을 때 가구 위치 갱신
@@ -107,6 +111,7 @@ func end_drag() -> void:
 	if not _dragging:
 		return
 	_dragging = false
+	drag_ended.emit()
 	if selected == null:
 		return
 	if _invalid:

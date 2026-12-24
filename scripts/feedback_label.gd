@@ -2,6 +2,7 @@ extends Label
 ## 확인용: InteractionController가 판단한 결과를 화면 위쪽에 잠깐 보여 준다.
 
 @export var controller_path: NodePath
+@export var edit_bar_path: NodePath
 ## 글자를 보여 주는 시간 (초)
 @export var show_seconds: float = 1.4
 
@@ -16,6 +17,11 @@ func _ready() -> void:
 	c.selection_switched.connect(func(f): _show(f.get_display_name() + "(으)로 선택 변경"))
 	c.edit_ended.connect(func(): _show("편집 종료"))
 	c.tap_ignored.connect(func(_f): _show("편집 중 · 다른 가구는 길게 눌러 선택"))
+	var bar = get_node_or_null(edit_bar_path)
+	if bar != null:
+		bar.rotate_pressed.connect(func(): _show("회전은 4-2에서 만들어요"))
+		bar.delete_pressed.connect(func(): _show("삭제는 4-3에서 만들어요"))
+		bar.add_pressed.connect(func(): _show("가구 추가는 4-4에서 만들어요"))
 
 
 func _show(message: String) -> void:

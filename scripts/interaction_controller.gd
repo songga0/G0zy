@@ -31,6 +31,8 @@ signal gesture_changed(state_name: String)
 @export var camera_rig_path: NodePath
 @export var picker_path: NodePath
 @export var placement_path: NodePath
+## 이 UI 위에서 시작한 터치는 방(3D) 쪽 동작으로 처리하지 않는다
+@export var edit_bar_path: NodePath
 
 @export_group("판단 기준")
 ## 이만큼 움직이면 "가만히 누른 것"이 아니라 드래그로 본다 (iPhone 논리 단위 pt)
@@ -70,6 +72,7 @@ enum Target { EMPTY, SELECTED, OTHER }
 @onready var _camera = get_node(camera_rig_path)
 @onready var _picker = get_node(picker_path)
 @onready var _placement = get_node(placement_path)
+@onready var _edit_bar = get_node_or_null(edit_bar_path)
 
 var _gesture := Gesture.IDLE
 var _touches: Dictionary = {}       # 손가락 번호 -> 현재 화면 위치 (Vector2)
@@ -87,6 +90,16 @@ var _pinch_distance := 0.0
 
 func _ready() -> void:
 	set_process(false)
+	if _edit_bar != null:
+		_edit_bar.done_pressed.connect(finish_edit)
+
+
+## 편집 종료 (완료 버튼, 또는 빈 곳 짧게 터치)
+func finish_edit() -> void:
+	if not _placement.is_editing():
+		return
+	_placement.deselect()
+	edit_ended.emit()
 
 
 func get_state_name() -> String:
@@ -103,6 +116,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		if touch.pressed:
+			# 편집 바 버튼을 누른 손가락은 추적하지 않는다. (버튼 터치가 방 바닥 터치로 새지 않게)
+			if _edit_bar != null and _edit_bar.blocks_touch(touch):
+				return
 			_on_touch_down(touch.index, touch.position)
 		else:
 			_on_touch_up(touch.index)
@@ -254,8 +270,7 @@ func _on_tap() -> void:
 	match _press_kind:
 		Target.EMPTY:
 			if editing:
-				_placement.deselect()
-				edit_ended.emit()
+				finish_edit()
 		Target.OTHER:
 			if editing:
 				tap_ignored.emit(_press_furniture)   # 편집 중에는 짧은 터치로 선택이 바뀌지 않음
