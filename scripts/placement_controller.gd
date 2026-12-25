@@ -11,6 +11,8 @@ signal furniture_moved(furniture)
 ## 가구 끌기 시작/끝 (편집 바를 흐리게 할 때 사용)
 signal drag_started
 signal drag_ended
+## 돌리면 다른 가구와 겹쳐서 회전하지 못함 (안내용)
+signal rotate_blocked(furniture)
 
 @export var picker_path: NodePath
 @export var room_path: NodePath
@@ -67,6 +69,7 @@ func is_editing() -> bool:
 func begin_drag(press_pos: Vector2) -> void:
 	if selected == null:
 		return
+	selected.stop_motion()   # 회전·복귀 애니메이션 중이었다면 멈추고 시작
 	# 잡은 높이: 손가락이 가구 상자에 닿은 지점의 높이 (안 닿으면 가구 윗면)
 	var hit = _picker.hit_point(selected, press_pos)
 	if hit != null:
@@ -126,6 +129,74 @@ func end_drag() -> void:
 
 func is_dragging() -> bool:
 	return _dragging
+
+
+# ---------------------------------------------------------------- 회전
+
+## 선택한 가구를 시계 방향으로 90도 돌린다.
+## - 돌리면 벽을 뚫는 경우: 방 안쪽으로 밀어 넣는다.
+## - 원래 벽에 붙어 있던 쪽은 돌린 뒤에도 벽에 붙인다.
+## - 돌린 결과가 다른 가구와 겹치면: 흔들고 원래대로 둔다.
+func rotate_selected() -> void:
+	if selected == null or _dragging:
+		return
+	var f = selected
+	var old_rot: int = f.get_rot()
+	var old_center := Vector2(f.position.x, f.position.z)
+	var walls := _touching_walls(f, old_center)   # 돌리기 전에 붙어 있던 벽
+
+	# 일단 데이터상으로 돌려 보고 위치를 계산한다.
+	f.item["rot"] = (old_rot + 1) % 4
+	var center := _clamp_inside_room(f, old_center)
+	center = _attach_to_walls(f, center, walls)
+
+	if _overlaps_others(f, center):
+		f.item["rot"] = old_rot          # 되돌리기
+		f.shake()
+		rotate_blocked.emit(f)
+		return
+
+	f.item["x"] = center.x
+	f.item["z"] = center.y
+	f.animate_to_item()
+	furniture_moved.emit(f)
+
+
+## 가구가 지금 어느 벽에 붙어 있는지. {"west": bool, "east": bool, "north": bool, "south": bool}
+func _touching_walls(furniture, center: Vector2) -> Dictionary:
+	var b := _center_bounds(furniture)
+	var eps := 0.005
+	return {
+		"west": center.x <= b.position.x + eps,
+		"east": center.x >= b.end.x - eps,
+		"north": center.y <= b.position.y + eps,
+		"south": center.y >= b.end.y - eps,
+	}
+
+
+## walls에 표시된 벽에 가구를 다시 붙인다. (회전으로 크기가 바뀐 뒤 사용)
+func _attach_to_walls(furniture, center: Vector2, walls: Dictionary) -> Vector2:
+	var b := _center_bounds(furniture)
+	if walls["west"]:
+		center.x = b.position.x
+	elif walls["east"]:
+		center.x = b.end.x
+	if walls["north"]:
+		center.y = b.position.y
+	elif walls["south"]:
+		center.y = b.end.y
+	return center
+
+
+## 가구 중심이 있을 수 있는 범위 (x, z). 가장자리 값 = 가구가 벽에 딱 붙은 위치
+## 지금 데이터의 rot 기준 크기로 계산한다.
+func _center_bounds(furniture) -> Rect2:
+	var fp: Rect2 = furniture.get_footprint_at(Vector2.ZERO)
+	var room_half_w: float = _room.width / 2.0
+	var room_half_d: float = _room.depth / 2.0
+	var min_x := -room_half_w + fp.size.x / 2.0
+	var min_z := -room_half_d + fp.size.y / 2.0
+	return Rect2(min_x, min_z, -2.0 * min_x, -2.0 * min_z)
 
 
 # ---------------------------------------------------------------- 도우미

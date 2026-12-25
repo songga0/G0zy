@@ -129,6 +129,42 @@ func set_invalid(on: bool) -> void:
 	_visual.material_overlay = _tint_mat if on else null
 
 
+## 배치 데이터(x, z, rot)의 위치·방향으로 부드럽게 돌면서 이동한다. (회전 버튼용)
+func animate_to_item(duration: float = 0.2) -> void:
+	var target_pos := Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0)))
+	var target_rot := deg_to_rad(90.0 * get_rot())
+	# 지금 각도에서 가장 가까운 방향으로 돌도록 (270° → 0° 일 때 거꾸로 270° 돌지 않게)
+	var end_rot := rotation.y + wrapf(target_rot - rotation.y, -PI, PI)
+	if _move_tween != null:
+		_move_tween.kill()
+	_move_tween = create_tween().set_parallel(true).set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	_move_tween.tween_property(self, "position", target_pos, duration)
+	_move_tween.tween_property(self, "rotation:y", end_rot, duration)
+	_move_tween.chain().tween_callback(sync_transform)   # 끝나면 각도 값을 0~360° 범위로 정리
+
+
+## 진행 중인 이동·회전 애니메이션을 멈추고 데이터 위치로 바로 맞춘다. (끌기 시작할 때)
+func stop_motion() -> void:
+	if _move_tween != null:
+		_move_tween.kill()
+		_move_tween = null
+	sync_transform()
+
+
+## 안 된다는 뜻으로 좌우로 살짝 흔든다. (돌리면 겹칠 때)
+func shake() -> void:
+	if _move_tween != null:
+		_move_tween.kill()
+	sync_transform()
+	var base := rotation.y
+	var swing := deg_to_rad(6.0)
+	_move_tween = create_tween().set_trans(Tween.TRANS_SINE)
+	_move_tween.tween_property(self, "rotation:y", base + swing, 0.05)
+	_move_tween.tween_property(self, "rotation:y", base - swing, 0.08)
+	_move_tween.tween_property(self, "rotation:y", base + swing * 0.5, 0.06)
+	_move_tween.tween_property(self, "rotation:y", base, 0.05)
+
+
 ## 배치 데이터(x, z)의 위치로 부드럽게 이동한다. (놓을 수 없는 곳에서 손을 뗐을 때 복귀용)
 func slide_to_item_position(duration: float = 0.15) -> void:
 	var target := Vector3(float(item.get("x", 0.0)), 0.0, float(item.get("z", 0.0)))

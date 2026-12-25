@@ -89,6 +89,7 @@ horizontal_alignment = 1
 script = ExtResource("6_feedback")
 controller_path = NodePath("../../Systems/InteractionController")
 edit_bar_path = NodePath("../EditBar")
+placement_path = NodePath("../../Systems/PlacementController")
 
 [node name="EditBar" type="Control" parent="UI" unique_id=1841772305]
 layout_mode = 3

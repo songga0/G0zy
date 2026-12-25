@@ -3,6 +3,7 @@ extends Label
 
 @export var controller_path: NodePath
 @export var edit_bar_path: NodePath
+@export var placement_path: NodePath
 ## 글자를 보여 주는 시간 (초)
 @export var show_seconds: float = 1.4
 
@@ -19,9 +20,11 @@ func _ready() -> void:
 	c.tap_ignored.connect(func(_f): _show("편집 중 · 다른 가구는 길게 눌러 선택"))
 	var bar = get_node_or_null(edit_bar_path)
 	if bar != null:
-		bar.rotate_pressed.connect(func(): _show("회전은 4-2에서 만들어요"))
 		bar.delete_pressed.connect(func(): _show("삭제는 4-3에서 만들어요"))
 		bar.add_pressed.connect(func(): _show("가구 추가는 4-4에서 만들어요"))
+	var placement = get_node_or_null(placement_path)
+	if placement != null:
+		placement.rotate_blocked.connect(func(_f): _show("돌리면 다른 가구와 겹쳐요"))
 
 
 func _show(message: String) -> void:
