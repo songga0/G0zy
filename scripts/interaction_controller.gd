@@ -93,6 +93,8 @@ func _ready() -> void:
 	if _edit_bar != null:
 		_edit_bar.done_pressed.connect(finish_edit)
 		_edit_bar.rotate_pressed.connect(_placement.rotate_selected)
+		_edit_bar.delete_pressed.connect(_placement.delete_selected)
+		_edit_bar.undo_pressed.connect(_placement.undo_delete)
 
 
 ## 편집 종료 (완료 버튼, 또는 빈 곳 짧게 터치)

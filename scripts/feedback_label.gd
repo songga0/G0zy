@@ -20,7 +20,6 @@ func _ready() -> void:
 	c.tap_ignored.connect(func(_f): _show("편집 중 · 다른 가구는 길게 눌러 선택"))
 	var bar = get_node_or_null(edit_bar_path)
 	if bar != null:
-		bar.delete_pressed.connect(func(): _show("삭제는 4-3에서 만들어요"))
 		bar.add_pressed.connect(func(): _show("가구 추가는 4-4에서 만들어요"))
 	var placement = get_node_or_null(placement_path)
 	if placement != null:

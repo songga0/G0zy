@@ -151,6 +151,22 @@ func stop_motion() -> void:
 	sync_transform()
 
 
+## 작아지며 사라진 뒤 노드를 지운다. (삭제)
+func vanish_and_free() -> void:
+	if _move_tween != null:
+		_move_tween.kill()
+	var t := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_IN)
+	t.tween_property(self, "scale", Vector3.ONE * 0.01, 0.18)
+	t.tween_callback(queue_free)
+
+
+## 작은 상태에서 톡 커지며 나타난다. (되돌리기, 가구 추가)
+func appear() -> void:
+	scale = Vector3.ONE * 0.01
+	var t := create_tween().set_trans(Tween.TRANS_BACK).set_ease(Tween.EASE_OUT)
+	t.tween_property(self, "scale", Vector3.ONE, 0.22)
+
+
 ## 안 된다는 뜻으로 좌우로 살짝 흔든다. (돌리면 겹칠 때)
 func shake() -> void:
 	if _move_tween != null:

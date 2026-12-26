@@ -12,6 +12,7 @@ signal add_pressed
 signal delete_pressed
 signal rotate_pressed
 signal done_pressed
+signal undo_pressed
 
 @export var placement_path: NodePath
 
@@ -22,6 +23,13 @@ signal done_pressed
 @export var bottom_margin: float = 10.0
 ## 버튼 최소 높이 (손가락으로 누르기 쉬운 크기: 44pt 이상)
 @export var button_height: float = 44.0
+## 되돌리기 안내 높이와 바와의 간격
+@export var toast_height: float = 52.0
+@export var toast_gap: float = 10.0
+
+@export_group("되돌리기")
+## 삭제 후 되돌리기 안내를 보여 주는 시간 (초)
+@export var undo_seconds: float = 4.0
 
 const COLOR_PANEL := Color(1, 1, 1, 0.94)
 const COLOR_BLACK := Color("#2A2A2E")
@@ -35,6 +43,9 @@ var _browse_row: HBoxContainer
 var _edit_row: HBoxContainer
 var _name_label: Label
 var _buttons: Array[Button] = []
+var _toast: PanelContainer
+var _toast_label: Label
+var _toast_id := 0
 
 
 func _ready() -> void:
@@ -47,6 +58,8 @@ func _ready() -> void:
 	placement.selection_changed.connect(_on_selection_changed)
 	placement.drag_started.connect(func(): _set_dimmed(true))
 	placement.drag_ended.connect(func(): _set_dimmed(false))
+	placement.furniture_deleted.connect(_show_undo)
+	placement.furniture_restored.connect(func(_f): _hide_undo())
 	_on_selection_changed(null)
 
 
@@ -56,7 +69,37 @@ func blocks_touch(event: InputEventScreenTouch) -> bool:
 		return false
 	# 화면 좌표를 이 UI의 좌표로 변환 (iPhone처럼 화면 배율이 있어도 정확하게)
 	var local := make_input_local(event) as InputEventScreenTouch
+	if _toast.visible and _toast.get_rect().has_point(local.position):
+		return true
 	return _panel.get_rect().has_point(local.position)
+
+
+# ---------------------------------------------------------------- 되돌리기 안내
+
+## "침대를 삭제했어요 [되돌리기]"를 잠깐 보여 준다.
+func _show_undo(display_name: String) -> void:
+	_toast_label.text = "%s%s 삭제했어요" % [display_name, _object_particle(display_name)]
+	_toast.visible = true
+	_toast_id += 1
+	var my_id := _toast_id
+	await get_tree().create_timer(undo_seconds).timeout
+	if my_id == _toast_id:
+		_toast.visible = false
+
+
+func _hide_undo() -> void:
+	_toast_id += 1
+	_toast.visible = false
+
+
+## 받침 있는 글자로 끝나면 "을", 없으면 "를"
+func _object_particle(word: String) -> String:
+	if word.is_empty():
+		return "를"
+	var code := word.unicode_at(word.length() - 1)
+	if code >= 0xAC00 and code <= 0xD7A3 and (code - 0xAC00) % 28 != 0:
+		return "을"
+	return "를"
 
 
 # ---------------------------------------------------------------- 상태 반영
@@ -82,6 +125,8 @@ func _layout() -> void:
 	var bottom := _bottom_safe_inset() + bottom_margin
 	_panel.position = Vector2(side_margin, view.y - bottom - bar_height)
 	_panel.size = Vector2(view.x - side_margin * 2.0, bar_height)
+	_toast.position = Vector2(side_margin, _panel.position.y - toast_gap - toast_height)
+	_toast.size = Vector2(view.x - side_margin * 2.0, toast_height)
 
 
 ## iPhone 하단 안전 영역(홈 인디케이터) 높이를 이 UI 좌표 단위로. Mac에서는 0
@@ -149,6 +194,37 @@ func _build() -> void:
 	var done_btn := _make_button("완료", COLOR_BLACK, COLOR_WHITE, 64.0)
 	done_btn.pressed.connect(func(): done_pressed.emit())
 	_edit_row.add_child(done_btn)
+
+	_build_toast()
+
+
+## 삭제 후 잠깐 뜨는 되돌리기 안내: 어두운 바탕에 흰 글자, 핑크 [되돌리기]
+func _build_toast() -> void:
+	_toast = PanelContainer.new()
+	_toast.name = "UndoToast"
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(COLOR_BLACK, 0.92)
+	style.set_corner_radius_all(16)
+	style.content_margin_left = 16
+	style.content_margin_right = 6
+	style.content_margin_top = 4
+	style.content_margin_bottom = 4
+	_toast.add_theme_stylebox_override("panel", style)
+	_toast.visible = false
+	add_child(_toast)
+
+	var row := HBoxContainer.new()
+	_toast.add_child(row)
+	_toast_label = Label.new()
+	_toast_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	_toast_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	_toast_label.add_theme_color_override("font_color", COLOR_WHITE)
+	_toast_label.add_theme_font_size_override("font_size", 15)
+	row.add_child(_toast_label)
+
+	var undo_btn := _make_button("되돌리기", Color(0, 0, 0, 0), COLOR_PINK, 88.0)
+	undo_btn.pressed.connect(func(): undo_pressed.emit())
+	row.add_child(undo_btn)
 
 
 func _make_button(label: String, bg: Color, fg: Color, min_width: float) -> Button:

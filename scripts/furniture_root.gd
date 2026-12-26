@@ -27,15 +27,46 @@ func _ready() -> void:
 			_spawn(item)
 
 
-func _spawn(item: Dictionary) -> void:
+func _spawn(item: Dictionary):
 	var catalog_id := str(item.get("catalogId", ""))
 	if not catalog.has(catalog_id):
 		push_warning("카탈로그에 없는 가구: " + catalog_id)
-		return
+		return null
 	var def: Dictionary = catalog[catalog_id]
 	var node = FurnitureScript.new()
 	add_child(node)
 	node.setup(item, def, _material_for(str(def.get("color", "#FFFFFF"))))
+	return node
+
+
+## 가구를 방에서 뺀다. 배치 데이터에서 지우고, 화면에서는 작아지며 사라진다.
+## 되돌리기용 기록 {item, index}를 반환한다.
+func remove_furniture(node) -> Dictionary:
+	var items: Array = layout.get("items", [])
+	var index := -1
+	for i in items.size():
+		if is_same(items[i], node.item):
+			index = i
+			break
+	if index >= 0:
+		items.remove_at(index)
+	# 사라지는 애니메이션 동안 가구 판정·겹침 검사에 걸리지 않도록 가구 목록에서 먼저 뺀다.
+	remove_child(node)
+	get_parent().add_child(node)
+	node.vanish_and_free()
+	return {"item": node.item, "index": index}
+
+
+## remove_furniture가 돌려준 기록으로 가구를 원래 자리, 원래 방향 그대로 되살린다.
+func restore_furniture(record: Dictionary):
+	var items: Array = layout.get("items", [])
+	var item: Dictionary = record["item"]
+	var index: int = clampi(int(record.get("index", items.size())), 0, items.size())
+	items.insert(index, item)
+	var node = _spawn(item)
+	if node != null:
+		node.appear()
+	return node
 
 
 ## 지금 방에 있는 가구 노드 목록

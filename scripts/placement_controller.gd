@@ -13,6 +13,10 @@ signal drag_started
 signal drag_ended
 ## 돌리면 다른 가구와 겹쳐서 회전하지 못함 (안내용)
 signal rotate_blocked(furniture)
+## 가구를 삭제함 (되돌리기 안내를 띄울 때 사용)
+signal furniture_deleted(display_name: String)
+## 삭제한 가구를 되돌림
+signal furniture_restored(furniture)
 
 @export var picker_path: NodePath
 @export var room_path: NodePath
@@ -39,6 +43,9 @@ var _grab_height := 0.0              # 가구를 잡은 높이. 손가락 위치
 var _grab_offset := Vector2.ZERO     # (가구 중심 - 잡은 지점), x·z 평면
 var _last_valid := Vector2.ZERO      # 마지막으로 다른 가구와 겹치지 않았던 위치
 var _invalid := false                # 지금 위치가 다른 가구와 겹치는지
+
+## 마지막으로 삭제한 가구 기록 {item, index}. 되돌리기는 이 하나만 가능
+var _last_deleted: Dictionary = {}
 
 
 # ---------------------------------------------------------------- 선택
@@ -129,6 +136,30 @@ func end_drag() -> void:
 
 func is_dragging() -> bool:
 	return _dragging
+
+
+# ---------------------------------------------------------------- 삭제·되돌리기
+
+## 선택한 가구를 삭제하고 편집을 끝낸다. 마지막 삭제 하나는 되돌릴 수 있다.
+func delete_selected() -> void:
+	if selected == null or _dragging:
+		return
+	var f = selected
+	var display_name: String = f.get_display_name()
+	deselect()
+	_last_deleted = _furniture_root.remove_furniture(f)
+	furniture_deleted.emit(display_name)
+
+
+## 마지막으로 삭제한 가구를 원래 자리·방향으로 되살리고 다시 선택한다.
+func undo_delete() -> void:
+	if _last_deleted.is_empty():
+		return
+	var node = _furniture_root.restore_furniture(_last_deleted)
+	_last_deleted = {}
+	if node != null:
+		select(node)
+		furniture_restored.emit(node)
 
 
 # ---------------------------------------------------------------- 회전
