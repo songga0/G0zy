@@ -18,12 +18,10 @@ func _ready() -> void:
 	c.selection_switched.connect(func(f): _show(f.get_display_name() + "(으)로 선택 변경"))
 	c.edit_ended.connect(func(): _show("편집 종료"))
 	c.tap_ignored.connect(func(_f): _show("편집 중 · 다른 가구는 길게 눌러 선택"))
-	var bar = get_node_or_null(edit_bar_path)
-	if bar != null:
-		bar.add_pressed.connect(func(): _show("가구 추가는 4-4에서 만들어요"))
 	var placement = get_node_or_null(placement_path)
 	if placement != null:
 		placement.rotate_blocked.connect(func(_f): _show("돌리면 다른 가구와 겹쳐요"))
+		placement.add_failed.connect(func(n): _show(n + " 놓을 자리가 없어요"))
 
 
 func _show(message: String) -> void:

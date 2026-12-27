@@ -57,6 +57,36 @@ func remove_furniture(node) -> Dictionary:
 	return {"item": node.item, "index": index}
 
 
+## 카탈로그의 가구를 새로 놓는다. 배치 데이터에 추가하고 화면에 톡 나타난다.
+func add_furniture(catalog_id: String, center: Vector2, rot: int = 0):
+	if not layout.has("items"):
+		layout["items"] = []
+	var items: Array = layout["items"]
+	var item := {
+		"id": _new_id(catalog_id, items),
+		"catalogId": catalog_id,
+		"x": center.x,
+		"z": center.y,
+		"rot": rot,
+	}
+	items.append(item)
+	var node = _spawn(item)
+	if node != null:
+		node.appear()
+	return node
+
+
+## 겹치지 않는 새 id. 예) desk_basic-1, desk_basic-2 ...
+func _new_id(catalog_id: String, items: Array) -> String:
+	var used := {}
+	for it in items:
+		used[str(it.get("id", ""))] = true
+	var n := 1
+	while used.has("%s-%d" % [catalog_id, n]):
+		n += 1
+	return "%s-%d" % [catalog_id, n]
+
+
 ## remove_furniture가 돌려준 기록으로 가구를 원래 자리, 원래 방향 그대로 되살린다.
 func restore_furniture(record: Dictionary):
 	var items: Array = layout.get("items", [])

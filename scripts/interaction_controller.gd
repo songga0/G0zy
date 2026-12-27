@@ -33,6 +33,8 @@ signal gesture_changed(state_name: String)
 @export var placement_path: NodePath
 ## 이 UI 위에서 시작한 터치는 방(3D) 쪽 동작으로 처리하지 않는다
 @export var edit_bar_path: NodePath
+## 가구 추가 목록. 열려 있는 동안 방(3D) 조작을 막는다
+@export var catalog_sheet_path: NodePath
 
 @export_group("판단 기준")
 ## 이만큼 움직이면 "가만히 누른 것"이 아니라 드래그로 본다 (iPhone 논리 단위 pt)
@@ -73,6 +75,7 @@ enum Target { EMPTY, SELECTED, OTHER }
 @onready var _picker = get_node(picker_path)
 @onready var _placement = get_node(placement_path)
 @onready var _edit_bar = get_node_or_null(edit_bar_path)
+@onready var _sheet = get_node_or_null(catalog_sheet_path)
 
 var _gesture := Gesture.IDLE
 var _touches: Dictionary = {}       # 손가락 번호 -> 현재 화면 위치 (Vector2)
@@ -95,6 +98,10 @@ func _ready() -> void:
 		_edit_bar.rotate_pressed.connect(_placement.rotate_selected)
 		_edit_bar.delete_pressed.connect(_placement.delete_selected)
 		_edit_bar.undo_pressed.connect(_placement.undo_delete)
+		if _sheet != null:
+			_edit_bar.add_pressed.connect(_sheet.open)
+	if _sheet != null:
+		_sheet.item_chosen.connect(_placement.add_from_catalog)
 
 
 ## 편집 종료 (완료 버튼, 또는 빈 곳 짧게 터치)
@@ -115,6 +122,9 @@ func get_state_name() -> String:
 # ---------------------------------------------------------------- 입력 받기
 
 func _unhandled_input(event: InputEvent) -> void:
+	# 가구 추가 목록이 열려 있으면 방 조작은 받지 않는다.
+	if _sheet != null and _sheet.is_open():
+		return
 	# 터치 이벤트가 기본. (Mac에서는 마우스 클릭·드래그가 터치로 변환되어 들어옴)
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch

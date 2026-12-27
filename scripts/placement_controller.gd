@@ -17,6 +17,10 @@ signal rotate_blocked(furniture)
 signal furniture_deleted(display_name: String)
 ## 삭제한 가구를 되돌림
 signal furniture_restored(furniture)
+## 새 가구를 추가함
+signal furniture_added(furniture)
+## 방에 놓을 빈자리가 없어서 추가하지 못함
+signal add_failed(display_name: String)
 
 @export var picker_path: NodePath
 @export var room_path: NodePath
@@ -162,6 +166,67 @@ func undo_delete() -> void:
 		furniture_restored.emit(node)
 
 
+# ---------------------------------------------------------------- 추가
+
+## 카탈로그의 가구를 화면 가운데 보이는 바닥 근처 빈자리에 놓고 바로 편집 상태로 만든다.
+func add_from_catalog(catalog_id: String) -> void:
+	if _dragging:
+		return
+	var def: Dictionary = _furniture_root.catalog.get(catalog_id, {})
+	if def.is_empty():
+		return
+
+	# 시작점: 화면 가운데(카메라가 바라보는 지점 높이)가 가리키는 바닥
+	var start := Vector2.ZERO
+	var vp := get_viewport().get_visible_rect().size
+	var p = _picker.plane_point(Vector2(vp.x * 0.5, vp.y * 0.42), 0.0)
+	if p != null:
+		start = Vector2((p as Vector3).x, (p as Vector3).z)
+
+	var spot = _find_free_spot(def, start)
+	if spot == null:
+		add_failed.emit(str(def.get("name", catalog_id)))
+		return
+	var node = _furniture_root.add_furniture(catalog_id, spot)
+	if node != null:
+		select(node)
+		furniture_added.emit(node)
+
+
+## start에서 가장 가까운, 같은 레이어 가구와 겹치지 않는 자리 (10cm 간격으로 찾음). 없으면 null
+func _find_free_spot(def: Dictionary, start: Vector2):
+	var s: Array = def.get("size", [1.0, 1.0, 1.0])
+	var w := float(s[0])
+	var d := float(s[2])
+	var layer := str(def.get("layer", "furniture"))
+	var max_x: float = _room.width / 2.0 - w / 2.0
+	var max_z: float = _room.depth / 2.0 - d / 2.0
+	if max_x < 0.0 or max_z < 0.0:
+		return null   # 방보다 큰 가구
+
+	# 후보: 시작점(방 안으로 당긴 것) + 방 안의 10cm 격자 점들, 시작점에서 가까운 순
+	var candidates: Array = []
+	var step := 0.1
+	var x := -max_x
+	while x <= max_x + 0.0001:
+		var z := -max_z
+		while z <= max_z + 0.0001:
+			candidates.append(Vector2(x, z))
+			z += step
+		x += step
+	candidates.sort_custom(func(a, b): return a.distance_squared_to(start) < b.distance_squared_to(start))
+	candidates.push_front(Vector2(clampf(start.x, -max_x, max_x), clampf(start.y, -max_z, max_z)))
+
+	for c in candidates:
+		var spot := Vector2(
+			clampf(snappedf(c.x, 0.01), -max_x, max_x),
+			clampf(snappedf(c.y, 0.01), -max_z, max_z))
+		var rect := Rect2(spot.x - w / 2.0, spot.y - d / 2.0, w, d)
+		if _find_overlap_rect(rect, layer, null) == null:
+			return spot
+	return null
+
+
 # ---------------------------------------------------------------- 회전
 
 ## 선택한 가구를 시계 방향으로 90도 돌린다.
@@ -284,10 +349,15 @@ func _overlaps_others(furniture, center: Vector2) -> bool:
 
 ## 겹치는 가구를 찾아서 반환한다. 없으면 null
 func _find_overlap(furniture, center: Vector2):
-	var mine: Rect2 = furniture.get_footprint_at(center).grow(-touch_tolerance)
-	var layer: String = furniture.get_layer()
+	var rect: Rect2 = furniture.get_footprint_at(center)
+	return _find_overlap_rect(rect, furniture.get_layer(), furniture)
+
+
+## rect 영역이 같은 레이어의 가구(exclude 제외)와 겹치면 그 가구, 아니면 null
+func _find_overlap_rect(rect: Rect2, layer: String, exclude):
+	var mine := rect.grow(-touch_tolerance)
 	for other in _furniture_root.get_children():
-		if other == furniture or not other.has_method("get_footprint"):
+		if other == exclude or not other.has_method("get_footprint"):
 			continue
 		if other.get_layer() != layer:
 			continue
