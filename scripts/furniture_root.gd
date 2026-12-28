@@ -4,13 +4,16 @@ extends Node3D
 ##
 ## 데이터 구조
 ##   카탈로그 (가구 종류 정의): data/catalog.json
-##   방 배치 (무엇이 어디에 놓였나): data/default_room.json
-##     → 5단계에서 저장 파일(user://)을 먼저 읽고, 없을 때만 기본 배치를 쓰도록 바꾼다.
+##   방 배치 (무엇이 어디에 놓였나): 저장 파일(RoomStore)을 먼저 읽고,
+##     없을 때만 기본 배치 data/default_room.json을 쓴다.
+##     에디터 화면에서는 항상 기본 배치를 보여 준다.
 
 const FurnitureScript := preload("res://scripts/furniture.gd")
 
 @export_file("*.json") var catalog_path: String = "res://data/catalog.json"
 @export_file("*.json") var layout_path: String = "res://data/default_room.json"
+## 저장된 방을 불러올 RoomStore (실행 중에만 사용)
+@export var room_store_path: NodePath
 
 var catalog: Dictionary = {}     ## catalogId -> 가구 정의
 var layout: Dictionary = {}      ## 방 배치 데이터 전체 (ownerId, items ...)
@@ -20,7 +23,14 @@ var _materials: Dictionary = {}  ## 색 -> 재질. 같은 색 가구는 재질 �
 func _ready() -> void:
 	var catalog_data := _load_json(catalog_path)
 	catalog = catalog_data.get("items", {})
-	layout = _load_json(layout_path)
+	var default_layout := _load_json(layout_path)
+	var store = null
+	if not Engine.is_editor_hint():
+		store = get_node_or_null(room_store_path)
+	if store != null:
+		layout = store.load_layout(default_layout)
+	else:
+		layout = default_layout
 	var items: Array = layout.get("items", [])
 	for item in items:
 		if item is Dictionary:

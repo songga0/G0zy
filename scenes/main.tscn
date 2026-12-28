@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/placement_controller.gd" id="8_place"]
 [ext_resource type="Script" path="res://scripts/edit_bar.gd" id="9_editbar"]
 [ext_resource type="Script" path="res://scripts/catalog_sheet.gd" id="10_sheet"]
+[ext_resource type="Script" path="res://scripts/room_store.gd" id="11_store"]
 
 [sub_resource type="Environment" id="Environment_main"]
 background_mode = 1
@@ -46,12 +47,18 @@ script = ExtResource("2_room")
 
 [node name="FurnitureRoot" type="Node3D" parent="." unique_id=1798052420]
 script = ExtResource("4_furn")
+room_store_path = NodePath("../Systems/RoomStore")
 
 [node name="Systems" type="Node" parent="." unique_id=1520431777]
 
 [node name="Picker" type="Node" parent="Systems" unique_id=1684120393]
 script = ExtResource("5_picker")
 camera_path = NodePath("../../CameraRig/Camera3D")
+furniture_root_path = NodePath("../../FurnitureRoot")
+
+[node name="RoomStore" type="Node" parent="Systems" unique_id=1612447090]
+script = ExtResource("11_store")
+placement_path = NodePath("../PlacementController")
 furniture_root_path = NodePath("../../FurnitureRoot")
 
 [node name="PlacementController" type="Node" parent="Systems" unique_id=1360275114]
