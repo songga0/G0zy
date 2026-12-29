@@ -28,6 +28,17 @@ func _ready() -> void:
 	placement.furniture_restored.connect(func(_f): request_save())
 
 
+## 앱이 백그라운드로 가거나(iPhone 홈 이동) 창이 닫히기 직전에 즉시 저장한다.
+## iOS는 백그라운드 앱을 예고 없이 종료할 수 있어서, 나중으로 미루지 않고 바로 쓴다.
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_PAUSED, NOTIFICATION_WM_CLOSE_REQUEST:
+			var placement = get_node_or_null(placement_path)
+			if placement != null and placement.is_dragging():
+				placement.end_drag()   # 끄던 가구는 마지막 괜찮은 자리로 정리한 뒤 저장
+			save_now()
+
+
 ## 저장된 방이 있으면 그것을, 없거나 읽을 수 없으면 기본 배치를 돌려준다.
 func load_layout(default_layout: Dictionary) -> Dictionary:
 	var path := _save_path()

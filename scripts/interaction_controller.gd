@@ -104,6 +104,32 @@ func _ready() -> void:
 		_sheet.item_chosen.connect(_placement.add_from_catalog)
 
 
+## 진행 중인 손동작을 모두 강제로 끝내고 처음 상태로 돌린다.
+## iPhone에서 전화·알림·제어 센터·홈 이동 등으로 "손을 뗐다"는 신호가 오지 않을 때 쓴다.
+## - 가구를 끌던 중이었다면 손을 뗀 것으로 처리 (겹친 자리였으면 마지막 괜찮은 자리로 복귀)
+## - 짧은 터치·길게 누르기로 처리하지 않는다.
+func cancel_all() -> void:
+	if _gesture == Gesture.IDLE and _touches.is_empty():
+		return
+	print("[안전장치] 진행 중인 손동작 정리: ", GESTURE_NAMES[_gesture])
+	if _gesture == Gesture.DRAGGING:
+		_placement.end_drag()
+	_touches.clear()
+	_primary = -1
+	_press_furniture = null
+	set_process(false)
+	_set_gesture(Gesture.IDLE)
+	_camera.hold()      # 관성도 멈춘다
+	_camera.release()
+
+
+func _notification(what: int) -> void:
+	match what:
+		NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED, \
+				NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+			cancel_all()
+
+
 ## 편집 종료 (완료 버튼, 또는 빈 곳 짧게 터치)
 func finish_edit() -> void:
 	if not _placement.is_editing():
@@ -128,6 +154,10 @@ func _unhandled_input(event: InputEvent) -> void:
 	# 터치 이벤트가 기본. (Mac에서는 마우스 클릭·드래그가 터치로 변환되어 들어옴)
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		if touch.is_canceled():
+			# 시스템이 터치를 가로챔 (전화, 알림 등): 손 뗀 것과 다르게 아무 동작도 실행하지 않는다.
+			cancel_all()
+			return
 		if touch.pressed:
 			# 편집 바 버튼을 누른 손가락은 추적하지 않는다. (버튼 터치가 방 바닥 터치로 새지 않게)
 			if _edit_bar != null and _edit_bar.blocks_touch(touch):
