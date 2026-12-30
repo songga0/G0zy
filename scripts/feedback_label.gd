@@ -27,9 +27,11 @@ func _ready() -> void:
 func _show(message: String) -> void:
 	text = message
 	visible = true
+	RenderGovernor.pulse()
 	# 연달아 나오면 마지막 표시만 시간이 지나서 사라지게
 	_show_id += 1
 	var my_id := _show_id
 	await get_tree().create_timer(show_seconds).timeout
 	if my_id == _show_id:
 		visible = false
+		RenderGovernor.pulse()   # 사라진 모습을 그리기 위해

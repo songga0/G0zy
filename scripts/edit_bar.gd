@@ -80,11 +80,13 @@ func blocks_touch(event: InputEventScreenTouch) -> bool:
 func _show_undo(display_name: String) -> void:
 	_toast_label.text = "%s%s 삭제했어요" % [display_name, _object_particle(display_name)]
 	_toast.visible = true
+	RenderGovernor.pulse()
 	_toast_id += 1
 	var my_id := _toast_id
 	await get_tree().create_timer(undo_seconds).timeout
 	if my_id == _toast_id:
 		_toast.visible = false
+		RenderGovernor.pulse()   # 사라진 모습을 그리기 위해
 
 
 func _hide_undo() -> void:

@@ -254,6 +254,7 @@ func _set_moving(value: bool) -> void:
 	if value == _moving:
 		return
 	_moving = value
+	RenderGovernor.set_active("camera", value)   # 움직이는 동안 화면을 계속 그리게
 	if value:
 		motion_started.emit()
 	else:
