@@ -39,14 +39,42 @@ extends Node3D
 		wall_color = v
 		_queue_rebuild()
 
+@export_group("창문 (북쪽 벽)")
+@export var window_width: float = 1.4:
+	set(v):
+		window_width = v
+		_queue_rebuild()
+@export var window_height: float = 1.2:
+	set(v):
+		window_height = v
+		_queue_rebuild()
+## 바닥에서 창문 아래쪽까지 높이
+@export var window_sill: float = 0.9:
+	set(v):
+		window_sill = v
+		_queue_rebuild()
+## 벽 가운데에서 동쪽(+)·서쪽(-)으로 옮긴 거리
+@export var window_offset: float = 0.0:
+	set(v):
+		window_offset = v
+		_queue_rebuild()
+@export var frame_color: Color = Color("#2A2A2E"):
+	set(v):
+		frame_color = v
+		_queue_rebuild()
+## 6-2에서 시간에 따라 바뀌기 전의 기본 하늘색
+@export var sky_color: Color = Color("#BFD9F2")
+
 @export_group("벽 숨김")
 ## 카메라가 벽 바깥쪽으로 이만큼 넘어가면 벽을 숨긴다. (0 = 벽과 나란한 방향)
 @export_range(0.0, 1.0) var hide_threshold: float = 0.15
 ## 이 값보다 안쪽으로 돌아오면 다시 보인다. 숨김 기준과 차이를 두어 경계에서 깜빡이지 않게 한다.
 @export_range(0.0, 1.0) var show_threshold: float = 0.05
 
-## 이름 -> 벽 노드
+## 이름 -> 벽 노드 (북쪽 벽은 창문 조각들을 담은 Node3D)
 var walls: Dictionary = {}
+## 창밖 하늘 판 (6-2, 6-3에서 하늘색·날씨 표시에 사용)
+var window_sky: MeshInstance3D
 ## 이름 -> 모서리 기둥 노드
 var corners: Dictionary = {}
 
@@ -103,7 +131,7 @@ func _rebuild() -> void:
 func update_walls_for_view(view_dir: Vector3) -> void:
 	_view_dir = view_dir
 	for key in walls:
-		var wall: MeshInstance3D = walls[key]
+		var wall: Node3D = walls[key]
 		var outward: Vector3 = WALL_OUTWARD[key]
 		var d: float = view_dir.dot(outward)
 		if wall.visible and d > hide_threshold:
@@ -146,8 +174,7 @@ func _build() -> void:
 		Vector3(-half_x, y, 0), wall_mat)
 	walls["east"] = _add_box("WallEast", Vector3(wall_thickness, wall_height, depth),
 		Vector3(half_x, y, 0), wall_mat)
-	walls["north"] = _add_box("WallNorth", Vector3(width, wall_height, wall_thickness),
-		Vector3(0, y, -half_z), wall_mat)
+	walls["north"] = _build_window_wall(wall_mat, -half_z)
 	walls["south"] = _add_box("WallSouth", Vector3(width, wall_height, wall_thickness),
 		Vector3(0, y, half_z), wall_mat)
 
@@ -158,7 +185,66 @@ func _build() -> void:
 	corners["se"] = _add_box("CornerSE", post_size, Vector3(half_x, y, half_z), wall_mat)
 
 
-func _add_box(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> MeshInstance3D:
+## 창문이 뚫린 북쪽 벽. 창문 구멍 둘레의 벽 조각 4개 + 창틀 + 창턱 + 창밖 하늘 상자
+## 모두 하나의 Node3D 아래에 두어서, 벽을 숨기면 창문도 함께 숨겨진다.
+func _build_window_wall(wall_mat: Material, z: float) -> Node3D:
+	var wall := Node3D.new()
+	wall.name = "WallNorth"
+	wall.position = Vector3(0, 0, z)
+	add_child(wall)
+
+	# 창문 크기·위치를 벽 안에 들어가도록 제한
+	var ww := clampf(window_width, 0.3, width - 0.4)
+	var wh := clampf(window_height, 0.3, wall_height - 0.4)
+	var sill := clampf(window_sill, 0.1, wall_height - wh - 0.1)
+	var cx := clampf(window_offset, -width / 2.0 + ww / 2.0 + 0.1, width / 2.0 - ww / 2.0 - 0.1)
+	var t := wall_thickness
+	var left_w := (cx - ww / 2.0) + width / 2.0
+	var right_w := width / 2.0 - (cx + ww / 2.0)
+	var top_h := wall_height - (sill + wh)
+
+	# 벽 조각 (방 안쪽이 +Z 방향)
+	_add_box("Left", Vector3(left_w, wall_height, t),
+		Vector3(-width / 2.0 + left_w / 2.0, wall_height / 2.0, 0), wall_mat, wall)
+	_add_box("Right", Vector3(right_w, wall_height, t),
+		Vector3(width / 2.0 - right_w / 2.0, wall_height / 2.0, 0), wall_mat, wall)
+	_add_box("Below", Vector3(ww, sill, t), Vector3(cx, sill / 2.0, 0), wall_mat, wall)
+	_add_box("Above", Vector3(ww, top_h, t), Vector3(cx, sill + wh + top_h / 2.0, 0), wall_mat, wall)
+
+	# 창틀: 블랙 테두리 + 가운데 세로 창살 (벽보다 살짝 두껍게 해서 도드라지게)
+	var frame_mat := _make_material(frame_color)
+	var f := 0.05
+	var fd := t + 0.02
+	_add_box("FrameTop", Vector3(ww, f, fd), Vector3(cx, sill + wh - f / 2.0, 0), frame_mat, wall)
+	_add_box("FrameBottom", Vector3(ww, f, fd), Vector3(cx, sill + f / 2.0, 0), frame_mat, wall)
+	_add_box("FrameLeft", Vector3(f, wh, fd), Vector3(cx - ww / 2.0 + f / 2.0, sill + wh / 2.0, 0), frame_mat, wall)
+	_add_box("FrameRight", Vector3(f, wh, fd), Vector3(cx + ww / 2.0 - f / 2.0, sill + wh / 2.0, 0), frame_mat, wall)
+	_add_box("Mullion", Vector3(f * 0.6, wh, fd * 0.8), Vector3(cx, sill + wh / 2.0, 0), frame_mat, wall)
+
+	# 창턱: 방 안쪽으로 살짝 튀어나온 선반
+	_add_box("Ledge", Vector3(ww + 0.1, 0.03, 0.12),
+		Vector3(cx, sill - 0.015, t / 2.0 + 0.05), wall_mat, wall)
+
+	# 창밖 하늘: 창문 구멍 안, 벽 바깥면 바로 안쪽에 얇은 판 하나.
+	# - 벽 밖으로 튀어나오는 것이 없어서 어느 각도에서도 삐져나와 보이지 않는다.
+	# - 앞면(방 쪽)만 그려서, 벽 뒤에서 보면 보이지 않는다.
+	# - 조명 영향 없는 색이라 방 안이 어두워져도 그 시간의 하늘색 그대로 보인다.
+	var sky_mat := StandardMaterial3D.new()
+	sky_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	sky_mat.albedo_color = sky_color
+	var quad := QuadMesh.new()   # 기본으로 +Z(방 안쪽)를 향한다
+	quad.size = Vector2(ww, wh)
+	window_sky = MeshInstance3D.new()
+	window_sky.name = "WindowSky"
+	window_sky.mesh = quad
+	window_sky.material_override = sky_mat
+	window_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	window_sky.position = Vector3(cx, sill + wh / 2.0, -t / 2.0 + 0.01)
+	wall.add_child(window_sky)
+	return wall
+
+
+func _add_box(node_name: String, size: Vector3, pos: Vector3, mat: Material, parent: Node = null) -> MeshInstance3D:
 	var mesh := BoxMesh.new()
 	mesh.size = size
 	var inst := MeshInstance3D.new()
@@ -169,7 +255,10 @@ func _add_box(node_name: String, size: Vector3, pos: Vector3, mat: Material) -> 
 	# 가구 그림자는 그대로 받는다.
 	inst.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	inst.position = pos
-	add_child(inst)
+	if parent != null:
+		parent.add_child(inst)
+	else:
+		add_child(inst)
 	return inst
 
 
