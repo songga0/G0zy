@@ -35,6 +35,8 @@ signal gesture_changed(state_name: String)
 @export var edit_bar_path: NodePath
 ## 가구 추가 목록. 열려 있는 동안 방(3D) 조작을 막는다
 @export var catalog_sheet_path: NodePath
+## 개발용 시간 패널. 이 위에서 시작한 터치도 방 쪽에서 무시한다
+@export var debug_panel_path: NodePath
 
 @export_group("판단 기준")
 ## 이만큼 움직이면 "가만히 누른 것"이 아니라 드래그로 본다 (iPhone 논리 단위 pt)
@@ -76,6 +78,7 @@ enum Target { EMPTY, SELECTED, OTHER }
 @onready var _placement = get_node(placement_path)
 @onready var _edit_bar = get_node_or_null(edit_bar_path)
 @onready var _sheet = get_node_or_null(catalog_sheet_path)
+@onready var _debug_panel = get_node_or_null(debug_panel_path)
 
 var _gesture := Gesture.IDLE
 var _touches: Dictionary = {}       # 손가락 번호 -> 현재 화면 위치 (Vector2)
@@ -161,6 +164,8 @@ func _unhandled_input(event: InputEvent) -> void:
 		if touch.pressed:
 			# 편집 바 버튼을 누른 손가락은 추적하지 않는다. (버튼 터치가 방 바닥 터치로 새지 않게)
 			if _edit_bar != null and _edit_bar.blocks_touch(touch):
+				return
+			if _debug_panel != null and _debug_panel.blocks_touch(touch):
 				return
 			_on_touch_down(touch.index, touch.position)
 		else:

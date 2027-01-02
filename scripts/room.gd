@@ -62,8 +62,6 @@ extends Node3D
 	set(v):
 		frame_color = v
 		_queue_rebuild()
-## 6-2에서 시간에 따라 바뀌기 전의 기본 하늘색
-@export var sky_color: Color = Color("#BFD9F2")
 
 @export_group("벽 숨김")
 ## 카메라가 벽 바깥쪽으로 이만큼 넘어가면 벽을 숨긴다. (0 = 벽과 나란한 방향)
@@ -75,6 +73,24 @@ extends Node3D
 var walls: Dictionary = {}
 ## 창밖 하늘 판 (6-2, 6-3에서 하늘색·날씨 표시에 사용)
 var window_sky: MeshInstance3D
+var _sky_mat: ShaderMaterial
+## 마지막으로 받은 환경 상태. 방을 다시 만들 때 다시 적용한다. 비어 있으면 낮으로 그린다
+var _env_state: Dictionary = {}
+
+const SkyPalette := preload("res://scripts/sky_palette.gd")
+
+## 창밖 하늘: 위는 짙고 아래는 옅은 그라데이션 (조명 영향 없음)
+const SKY_SHADER := """
+shader_type spatial;
+render_mode unshaded, shadows_disabled;
+
+uniform vec4 top_color : source_color = vec4(0.49, 0.72, 0.93, 1.0);
+uniform vec4 bottom_color : source_color = vec4(0.83, 0.91, 0.98, 1.0);
+
+void fragment() {
+	ALBEDO = mix(top_color.rgb, bottom_color.rgb, UV.y);
+}
+"""
 ## 이름 -> 모서리 기둥 노드
 var corners: Dictionary = {}
 
@@ -143,6 +159,22 @@ func update_walls_for_view(view_dir: Vector3) -> void:
 		var post: MeshInstance3D = corners[key]
 		post.visible = walls[pair[0]].visible or walls[pair[1]].visible
 
+
+
+## 이 방(집)의 환경 상태를 받아서 창밖 풍경에 반영한다. (EnvironmentController가 호출)
+## 마을에서는 집마다 다른 환경 상태를 넘기면 된다.
+func apply_environment(state: Dictionary) -> void:
+	_env_state = state
+	_apply_sky()
+
+
+func _apply_sky() -> void:
+	if _sky_mat == null:
+		return
+	var elevation: float = _env_state.get("sun_elevation", 40.0)   # 없으면 낮
+	var colors: Array = SkyPalette.colors_for(elevation)
+	_sky_mat.set_shader_parameter("top_color", colors[0])
+	_sky_mat.set_shader_parameter("bottom_color", colors[1])
 
 
 ## 바닥 판과 벽을 모두 포함하는 방의 외곽 상자. 카메라 거리 계산에 사용한다.
@@ -229,18 +261,20 @@ func _build_window_wall(wall_mat: Material, z: float) -> Node3D:
 	# - 벽 밖으로 튀어나오는 것이 없어서 어느 각도에서도 삐져나와 보이지 않는다.
 	# - 앞면(방 쪽)만 그려서, 벽 뒤에서 보면 보이지 않는다.
 	# - 조명 영향 없는 색이라 방 안이 어두워져도 그 시간의 하늘색 그대로 보인다.
-	var sky_mat := StandardMaterial3D.new()
-	sky_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	sky_mat.albedo_color = sky_color
+	var sky_shader := Shader.new()
+	sky_shader.code = SKY_SHADER
+	_sky_mat = ShaderMaterial.new()
+	_sky_mat.shader = sky_shader
 	var quad := QuadMesh.new()   # 기본으로 +Z(방 안쪽)를 향한다
 	quad.size = Vector2(ww, wh)
 	window_sky = MeshInstance3D.new()
 	window_sky.name = "WindowSky"
 	window_sky.mesh = quad
-	window_sky.material_override = sky_mat
+	window_sky.material_override = _sky_mat
 	window_sky.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	window_sky.position = Vector3(cx, sill + wh / 2.0, -t / 2.0 + 0.01)
 	wall.add_child(window_sky)
+	_apply_sky()
 	return wall
 
 
